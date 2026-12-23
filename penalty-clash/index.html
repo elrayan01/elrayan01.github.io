@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#070b16">
-<title>Penalty Clash</title>
-<meta name="description" content="Penalty Clash - a fast penalty shootout where the keeper learns your last three shots.">
+<title>Penalty Duel</title>
+<meta name="description" content="Penalty Duel - a fast penalty shootout where the keeper learns your last three shots.">
 <style>
   html, body { margin: 0; padding: 0; height: 100%; width: 100%; background: #070b16; overflow: hidden; }
   body {
@@ -20,6 +20,9 @@
 <body>
 <canvas id="game" width="800" height="600"></canvas>
 
+<script src="core.js"></script>
+<script src="sdk.js"></script>
+<script src="game.js"></script>
 <script>
 /* Penalty Clash - pure game logic. No DOM, no canvas, no dependencies.
    Geometry is in metres, goal-plane coordinates:
@@ -372,8 +375,6 @@
   return C;
 });
 
-</script>
-<script>
 /* Penalty Clash - thin SDK adapter.
    One game, three portals plus a standalone copy. The adapter picks the platform at load
    time from whatever SDK is actually present, and every call is feature-detected and
@@ -591,9 +592,7 @@
   };
 })(typeof window !== 'undefined' ? window : this);
 
-</script>
-<script>
-/* Penalty Clash - the game shell: camera, drawing, input, flow.
+/* Penalty Duel - the game shell: camera, drawing, input, flow.
    Everything is drawn in code. No images, no audio files, no engine. */
 (function () {
   'use strict';
@@ -1514,7 +1513,7 @@
     ctx.fillStyle = 'rgba(4,9,20,0.80)';
     ctx.fillRect(0, 0, W, H);
 
-    var big = fitSize('PENALTY CLASH', '900', W * 0.90, clamp(Math.round(Math.min(W * 0.12, H * 0.105)), 26, 64), 20);
+    var big = fitSize('PENALTY DUEL', '900', W * 0.90, clamp(Math.round(Math.min(W * 0.12, H * 0.105)), 26, 64), 20);
     var small = clamp(Math.round(big * 0.30), 11, 20);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1523,7 +1522,7 @@
     g.addColorStop(1, COL.accent2);
     ctx.fillStyle = g;
     ctx.font = '900 ' + big + 'px system-ui, -apple-system, Segoe UI, Roboto, sans-serif';
-    ctx.fillText('PENALTY CLASH', V.cx, H * 0.20);
+    ctx.fillText('PENALTY DUEL', V.cx, H * 0.20);
 
     var l1 = 'Five kicks each. The keeper learns your last three shots.';
     var l2 = 'Drag to place the shot. Release when the ring is tight.';
@@ -1592,7 +1591,7 @@
     ctx.textBaseline = 'middle';
     ctx.fillStyle = COL.accent;
     ctx.font = '900 ' + big + 'px system-ui, sans-serif';
-    ctx.fillText('PENALTY CLASH', V.cx, H * 0.38);
+    ctx.fillText('PENALTY DUEL', V.cx, H * 0.38);
     var bw = Math.min(W * 0.5, 220), bh = Math.max(46, H * 0.1);
     V.playBtn = { x: V.cx - bw / 2, y: H * 0.56, w: bw, h: bh };
     button(V.playBtn, 'PLAY', COL.accent, '#04101f', Math.round(bh * 0.42));
