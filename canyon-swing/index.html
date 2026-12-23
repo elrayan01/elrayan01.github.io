@@ -15,11 +15,7 @@
 </head>
 <body>
 <div id="stage"><canvas id="game" tabindex="0" aria-label="Canyon Swing game canvas"></canvas></div>
-<!-- GamePix SDK v3, manual lifecycle. Must load before the game bundle.
-     If this script fails (offline, or the file opened straight from disk)
-     gamepix-adapter.js detects the missing SDK and the game runs standalone. -->
 <script>window.GamePixConfig = { lifecycle: 'manual' };</script>
-<script src="https://integration.gamepix.com/sdk/v3/gamepix.sdk.js"></script>
 <script src="gamepix-adapter.js"></script>
 <script src="game.js"></script>
 </body>
