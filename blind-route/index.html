@@ -1,0 +1,1467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Blind Route</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1226'/%3E%3Cpath d='M8 22 L16 9 L24 22 Z' fill='none' stroke='%233ff0a0' stroke-width='2.5'/%3E%3C/svg%3E">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;width:100%;overflow:hidden;background:#070b18}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:#e8ecf7;user-select:none;-webkit-user-select:none;touch-action:manipulation;
+  }
+  #app{
+    position:fixed;inset:0;display:flex;flex-direction:column;min-height:0;
+    background:radial-gradient(125% 85% at 50% -10%,#1a2547 0%,#0c1329 52%,#070b18 100%);
+  }
+  /* ---------- HUD ---------- */
+  #hud{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:5px 11px;min-height:40px}
+  .brand{font-size:12px;font-weight:800;letter-spacing:.16em;color:#7f93c7;white-space:nowrap}
+  .brand b{color:#3ff0a0;font-weight:800}
+  #hudMid{flex:1 1 auto;min-width:0;text-align:center;line-height:1.15}
+  #levelName{font-size:12.5px;font-weight:800;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #hudSub{font-size:9.5px;color:#7886ad;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .iconbtn{
+    flex:0 0 auto;width:34px;height:34px;border-radius:10px;border:1px solid #253155;
+    background:#111a2f;color:#a9b8dc;font-size:14px;line-height:1;cursor:pointer;padding:0;
+  }
+  .iconbtn.off{color:#4a5573}
+  /* ---------- BOARD ---------- */
+  #boardWrap{position:relative;flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  #board{display:block;touch-action:none;cursor:crosshair}
+  #boardWrap.locked #board{cursor:default}
+  #hint{
+    flex:0 0 auto;height:22px;display:flex;align-items:center;justify-content:center;
+    padding:0 14px;font-size:11px;line-height:1.2;color:#93a2c9;text-align:center;
+    overflow:hidden;opacity:0;transition:opacity .3s
+  }
+  #hint.show{opacity:1}
+  /* ---------- CONTROLS ---------- */
+  #controls{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:7px;padding:7px 11px 10px}
+  .btn{
+    flex:1 1 0;min-width:0;min-height:44px;border-radius:12px;padding:0 6px;
+    border:1px solid #28385f;background:linear-gradient(#1c2748,#131b32);
+    color:#c6d2ee;font-family:inherit;font-size:11.5px;font-weight:800;
+    letter-spacing:.07em;text-transform:uppercase;cursor:pointer;
+    transition:transform .06s,filter .12s;
+  }
+  .btn:active{transform:translateY(1px);filter:brightness(1.15)}
+  .btn[disabled]{opacity:.34;cursor:default;filter:none;transform:none}
+  .btn.run{
+    flex:1.45 1 0;order:5;
+    background:linear-gradient(#33e394,#12a263);border-color:#5cf3ad;color:#04230f;font-size:13.5px;
+  }
+  .btn.run[disabled]{background:linear-gradient(#2a3550,#1d2740);border-color:#2d3a5c;color:#67759a;opacity:.7}
+  @media (max-aspect-ratio: 1/1){
+    #hud{min-height:46px;padding:6px 12px}
+    #controls{gap:8px;padding:8px 12px 14px}
+    #controls .btn{flex:1 1 20%}
+    .btn.run{flex:1 1 100%;order:9;min-height:54px;font-size:15px}
+    #levelName{font-size:13.5px}
+    .brand{display:none}
+  }
+  /* ---------- OVERLAYS ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:20;display:none;flex-direction:column;
+    align-items:center;justify-content:center;gap:12px;padding:18px;
+    background:radial-gradient(120% 80% at 50% 0%,#16203d 0%,#080d1c 70%);
+    overflow:hidden;
+  }
+  .overlay.show{display:flex}
+  .overlay.dim{background:rgba(5,9,19,.93)}
+  .ttl{font-size:26px;font-weight:900;letter-spacing:.1em;color:#eef3ff;margin:0;text-align:center}
+  .ttl small{display:block;font-size:10px;font-weight:800;letter-spacing:.32em;color:#3ff0a0;margin-top:6px}
+  .sub{font-size:12px;color:#8b9ac2;text-align:center;max-width:330px;line-height:1.45;margin:0}
+  .bigbtn{
+    width:100%;max-width:300px;min-height:50px;border-radius:14px;border:1px solid #2d3f6b;
+    background:linear-gradient(#1e2a4d,#141d36);color:#d8e2fa;font-family:inherit;
+    font-size:13px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;cursor:pointer
+  }
+  .bigbtn.primary{background:linear-gradient(#33e394,#12a263);border-color:#5cf3ad;color:#04230f}
+  .bigbtn:active{transform:translateY(1px)}
+  .panel{
+    width:100%;max-width:360px;display:flex;flex-direction:column;align-items:center;gap:10px;
+    padding:18px 16px;border-radius:18px;border:1px solid #22315a;
+    background:linear-gradient(#131c34,#0c1426);box-shadow:0 18px 50px rgba(0,0,0,.55)
+  }
+  #overlayLevels{padding:12px}
+  #overlayLevels .panel{height:100%;max-height:100%;padding:14px;gap:9px}
+  #levelGrid{
+    display:grid;grid-template-columns:repeat(6,1fr);gap:7px;width:100%;max-width:400px;
+    flex:1 1 auto;min-height:0;grid-auto-rows:1fr;overflow:hidden;
+  }
+  @media (max-aspect-ratio: 1/1){
+    #levelGrid{grid-template-columns:repeat(4,1fr);gap:8px;max-width:340px}
+  }
+  .lvlbtn{
+    min-height:34px;border-radius:11px;border:1px solid #28385f;
+    background:linear-gradient(#1b2645,#131b32);color:#cdd8f2;
+    font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;padding:0;
+    display:flex;align-items:center;justify-content:center;position:relative
+  }
+  .lvlbtn.done{background:linear-gradient(#1d5c46,#123c2e);border-color:#2f9c72;color:#8ff0c4}
+  .lvlbtn.cur{border-color:#ffcc4d;box-shadow:0 0 0 2px rgba(255,204,77,.25) inset}
+  .lvlbtn.lock{color:#4a5573;background:#111a2f;border-color:#1d2740;cursor:default;font-size:15px}
+  .lvlbtn:active{transform:translateY(1px)}
+  /* ---------- AD ---------- */
+  #overlayAd{background:#050912;z-index:40;gap:16px}
+  .adlabel{font-size:11px;font-weight:900;letter-spacing:.36em;color:#ffcc4d}
+  .spin{
+    width:46px;height:46px;border-radius:50%;border:3px solid #1d2740;border-top-color:#3ff0a0;
+    animation:spin .9s linear infinite
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .adnote{font-size:10.5px;color:#5d6b90;letter-spacing:.06em;text-align:center;max-width:260px;line-height:1.4}
+  /* result icons */
+  .glyph{font-size:34px;line-height:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="brand">BLIND<b>ROUTE</b></div>
+    <div id="hudMid">
+      <div id="levelName">Blind Route</div>
+      <div id="hudSub">Ready</div>
+    </div>
+    <button id="btnSound" class="iconbtn" type="button" aria-label="Toggle sound">&#9834;</button>
+  </header>
+  <main id="boardWrap">
+    <canvas id="board"></canvas>
+  </main>
+  <div id="hint"></div>
+  <footer id="controls">
+    <button id="btnUndo" class="btn" type="button">Undo</button>
+    <button id="btnClear" class="btn" type="button">Clear</button>
+    <button id="btnRestart" class="btn" type="button">Restart</button>
+    <button id="btnLevels" class="btn" type="button">Levels</button>
+    <button id="btnRun" class="btn run" type="button">Run</button>
+  </footer>
+</div>
+
+<div id="overlayMenu" class="overlay">
+  <div class="panel">
+    <h1 class="ttl">BLIND ROUTE<small>PLAN IT. THEN WATCH IT GO.</small></h1>
+    <p class="sub">Draw the whole route before anything moves. Every tile you step off falls away, so the order you walk it in is the puzzle.</p>
+    <button id="btnPlay" class="bigbtn primary" type="button">Play</button>
+    <button id="btnMenuLevels" class="bigbtn" type="button">Levels</button>
+  </div>
+</div>
+
+<div id="overlayLevels" class="overlay">
+  <div class="panel">
+    <div class="ttl" style="font-size:16px;letter-spacing:.16em">SELECT LEVEL</div>
+    <div id="levelGrid"></div>
+    <button id="btnLevelsBack" class="bigbtn" type="button">Back</button>
+  </div>
+</div>
+
+<div id="overlayResult" class="overlay dim">
+  <div class="panel">
+    <div id="resGlyph" class="glyph">&#10003;</div>
+    <div id="resTitle" class="ttl" style="font-size:19px">LEVEL CLEARED</div>
+    <p id="resBody" class="sub">Route complete.</p>
+    <button id="btnResNext" class="bigbtn primary" type="button">Next Level</button>
+    <button id="btnResRetry" class="bigbtn" type="button">Retry</button>
+    <button id="btnResLevels" class="bigbtn" type="button">Levels</button>
+  </div>
+</div>
+
+<div id="overlayAd" class="overlay">
+  <div class="adlabel">AD PLAYING</div>
+  <div class="spin"></div>
+  <div class="adnote" id="adNote">Your level is loading</div>
+</div>
+
+<script>window.GamePixConfig = { lifecycle: 'manual' };</script>
+<script src="https://integration.gamepix.com/sdk/v3/gamepix.sdk.js"></script>
+<script>
+/* Blind Route - shared rules. Used by the game (global BR) and by the build-time solver (CommonJS). */
+(function (root, factory) {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory();
+  else root.BR = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var ARROWS = { '^': [-1, 0], 'v': [1, 0], '<': [0, -1], '>': [0, 1] };
+
+  function key(r, c) { return r + ',' + c; }
+
+  function parse(level) {
+    var g = level.grid, rows = g.length, cols = 0, i, r, c;
+    for (i = 0; i < rows; i++) if (g[i].length > cols) cols = g[i].length;
+    var tiles = [], start = null, goal = null, gems = [], floorCount = 0;
+    for (r = 0; r < rows; r++) {
+      var row = [];
+      for (c = 0; c < cols; c++) {
+        var ch = g[r].charAt(c) || '#';
+        var t = { ch: ch, walkable: false, stone: false, hazard: false, gem: false, arrow: null, start: false, goal: false };
+        if (ch === 'A') { t.walkable = true; t.start = true; start = { r: r, c: c }; }
+        else if (ch === 'B') { t.walkable = true; t.goal = true; goal = { r: r, c: c }; }
+        else if (ch === '*') { t.walkable = true; t.gem = true; gems.push({ r: r, c: c }); }
+        else if (ch === 'S') { t.walkable = true; t.stone = true; }
+        else if (ch === 'X') { t.walkable = true; t.hazard = true; }
+        else if (ARROWS[ch]) { t.walkable = true; t.arrow = ARROWS[ch]; }
+        else if (ch === '.') { t.walkable = true; }
+        if (t.walkable) floorCount++;
+        row.push(t);
+      }
+      tiles.push(row);
+    }
+    return {
+      name: level.name || '', hint: level.hint || '',
+      rows: rows, cols: cols, tiles: tiles,
+      start: start, goal: goal, gems: gems, floorCount: floorCount
+    };
+  }
+
+  // Walk a route under the game rules. Returns { ok, reason, at, atTile, steps, gems }
+  // reasons: empty | badstart | gap | void | oneway | collapsed | hazard | notgoal | locked | ok
+  function simulate(L, route) {
+    if (!route || route.length < 2) return { ok: false, reason: 'empty', at: -1 };
+    if (!L.start) return { ok: false, reason: 'badstart', at: 0 };
+    if (route[0].r !== L.start.r || route[0].c !== L.start.c) return { ok: false, reason: 'badstart', at: 0 };
+
+    var collapsed = Object.create(null);
+    var got = Object.create(null);
+    var gemsLeft = L.gems.length;
+    var i, from, to, ft, tt, dr, dc;
+
+    for (i = 1; i < route.length; i++) {
+      from = route[i - 1]; to = route[i];
+      if (Math.abs(from.r - to.r) + Math.abs(from.c - to.c) !== 1) {
+        return { ok: false, reason: 'gap', at: i, atTile: to };
+      }
+      ft = L.tiles[from.r] && L.tiles[from.r][from.c];
+      tt = L.tiles[to.r] && L.tiles[to.r][to.c];
+      if (!ft || !tt || !tt.walkable) return { ok: false, reason: 'void', at: i, atTile: to };
+
+      if (ft.arrow) {
+        dr = to.r - from.r; dc = to.c - from.c;
+        if (ft.arrow[0] !== dr || ft.arrow[1] !== dc) {
+          return { ok: false, reason: 'oneway', at: i - 1, atTile: from };
+        }
+      }
+      // leaving a tile drops it, unless it is stone
+      if (!ft.stone) collapsed[key(from.r, from.c)] = true;
+
+      if (collapsed[key(to.r, to.c)]) return { ok: false, reason: 'collapsed', at: i, atTile: to };
+      if (tt.hazard) return { ok: false, reason: 'hazard', at: i, atTile: to };
+      if (tt.gem && !got[key(to.r, to.c)]) { got[key(to.r, to.c)] = true; gemsLeft--; }
+    }
+
+    var last = route[route.length - 1];
+    var lt = L.tiles[last.r] && L.tiles[last.r][last.c];
+    if (!lt || !lt.goal) return { ok: false, reason: 'notgoal', at: route.length - 1, atTile: last };
+    if (gemsLeft > 0) return { ok: false, reason: 'locked', at: route.length - 1, atTile: last, gemsLeft: gemsLeft };
+    return { ok: true, reason: 'ok', steps: route.length - 1, at: route.length - 1 };
+  }
+
+  // Depth-first search for any valid route. Same rule set as simulate().
+  function solve(L, opts) {
+    opts = opts || {};
+    var maxNodes = opts.maxNodes || 4000000;
+    var nodes = 0, seen = 0;
+    var gemAt = Object.create(null);
+    L.gems.forEach(function (g, i) { gemAt[key(g.r, g.c)] = i; });
+    var allGems = L.gems.length ? (Math.pow(2, L.gems.length) - 1) : 0;
+    var seenSet = Object.create(null);
+    var solution = null;
+    var capped = false;
+
+    function walkableOpen(r, c, visited) {
+      if (r < 0 || c < 0 || r >= L.rows || c >= L.cols) return false;
+      var t = L.tiles[r][c];
+      if (!t.walkable || t.hazard) return false;
+      if (t.stone) return true;
+      return !visited[key(r, c)];
+    }
+
+    // Necessary condition: every uncollected gem and the goal must still be reachable.
+    function stillPossible(r, c, visited, gemsMask) {
+      var need = [];
+      for (var i = 0; i < L.gems.length; i++) {
+        if (!(gemsMask & (1 << i))) need.push(L.gems[i]);
+      }
+      if (!need.length) need.push(L.goal);
+      var seenB = Object.create(null);
+      var q = [[r, c]];
+      seenB[key(r, c)] = true;
+      var hits = 0;
+      var needSet = Object.create(null);
+      need.forEach(function (n) { needSet[key(n.r, n.c)] = true; });
+      var needCount = need.length;
+      var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      while (q.length) {
+        var cur = q.pop();
+        if (needSet[key(cur[0], cur[1])] && !seenB['!' + key(cur[0], cur[1])]) {
+          seenB['!' + key(cur[0], cur[1])] = true;
+          hits++;
+          if (hits === needCount) return true;
+        }
+        for (var d = 0; d < 4; d++) {
+          var nr = cur[0] + dirs[d][0], nc = cur[1] + dirs[d][1];
+          if (!walkableOpen(nr, nc, visited)) continue;
+          var k = key(nr, nc);
+          if (seenB[k]) continue;
+          seenB[k] = true;
+          q.push([nr, nc]);
+        }
+      }
+      return hits === needCount;
+    }
+
+    function dfs(r, c, visited, gemsMask, path) {
+      nodes++;
+      if (nodes > maxNodes) { capped = true; return false; }
+      if (gemsMask === allGems && L.tiles[r][c].goal) {
+        solution = path.slice();
+        return true;
+      }
+      var st = key(r, c) + '|' + gemsMask + '|' + Object.keys(visited).length;
+      // cheap memo: position + gems + visited-size (not exact, only used to skip obvious repeats)
+      if (seenSet[st]) { seen++; return false; }
+      seenSet[st] = true;
+
+      if (!stillPossible(r, c, visited, gemsMask)) return false;
+
+      var t = L.tiles[r][c];
+      var dirs;
+      if (t.arrow) dirs = [t.arrow];
+      else dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+      for (var d = 0; d < dirs.length; d++) {
+        var nr = r + dirs[d][0], nc = c + dirs[d][1];
+        if (nr < 0 || nc < 0 || nr >= L.rows || nc >= L.cols) continue;
+        var nt = L.tiles[nr][nc];
+        if (!nt.walkable || nt.hazard) continue;
+        if (!nt.stone && visited[key(nr, nc)]) continue;
+
+        var wasVisited = visited[key(nr, nc)];
+        if (!nt.stone) visited[key(nr, nc)] = true;
+        var g2 = gemsMask;
+        var gi = gemAt[key(nr, nc)];
+        if (gi !== undefined) g2 = gemsMask | (1 << gi);
+        path.push({ r: nr, c: nc });
+        if (dfs(nr, nc, visited, g2, path)) return true;
+        path.pop();
+        if (!wasVisited) delete visited[key(nr, nc)];
+        if (capped) return false;
+      }
+      return false;
+    }
+
+    if (!L.start || !L.goal) return { ok: false, reason: 'nostartgoal', nodes: 0 };
+    var visited = Object.create(null);
+    if (!L.tiles[L.start.r][L.start.c].stone) visited[key(L.start.r, L.start.c)] = true;
+    var g0 = 0;
+    var gi0 = gemAt[key(L.start.r, L.start.c)];
+    if (gi0 !== undefined) g0 = 1 << gi0;
+    var path = [{ r: L.start.r, c: L.start.c }];
+    dfs(L.start.r, L.start.c, visited, g0, path);
+
+    if (solution) {
+      var check = simulate(L, solution);
+      return { ok: !!check.ok, route: solution, length: solution.length - 1, nodes: nodes, memoHits: seen, check: check };
+    }
+    return { ok: false, reason: capped ? 'node-cap' : 'no-solution', nodes: nodes, memoHits: seen };
+  }
+
+  // Shortest route length via iterative deepening (used only for difficulty metrics).
+  function shortestLength(L, limit) {
+    limit = limit || 60;
+    for (var d = 1; d <= limit; d++) {
+      var found = null;
+      var gemAt = Object.create(null);
+      L.gems.forEach(function (g, i) { gemAt[key(g.r, g.c)] = i; });
+      var allGems = L.gems.length ? (Math.pow(2, L.gems.length) - 1) : 0;
+      var nodes = 0, cap = 400000;
+      function dfs(r, c, visited, gemsMask, depth, path) {
+        if (++nodes > cap) return false;
+        if (depth === 0) {
+          if (gemsMask === allGems && L.tiles[r][c].goal) { found = path.slice(); return true; }
+          return false;
+        }
+        if (Math.abs(r - L.goal.r) + Math.abs(c - L.goal.c) > depth) return false;
+        var t = L.tiles[r][c];
+        var dirs = t.arrow ? [t.arrow] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (var i = 0; i < dirs.length; i++) {
+          var nr = r + dirs[i][0], nc = c + dirs[i][1];
+          if (nr < 0 || nc < 0 || nr >= L.rows || nc >= L.cols) continue;
+          var nt = L.tiles[nr][nc];
+          if (!nt.walkable || nt.hazard) continue;
+          if (!nt.stone && visited[key(nr, nc)]) continue;
+          var wv = visited[key(nr, nc)];
+          if (!nt.stone) visited[key(nr, nc)] = true;
+          var g2 = gemsMask, gi = gemAt[key(nr, nc)];
+          if (gi !== undefined) g2 = gemsMask | (1 << gi);
+          path.push({ r: nr, c: nc });
+          if (dfs(nr, nc, visited, g2, depth - 1, path)) return true;
+          path.pop();
+          if (!wv) delete visited[key(nr, nc)];
+        }
+        return false;
+      }
+      var visited = Object.create(null);
+      if (!L.tiles[L.start.r][L.start.c].stone) visited[key(L.start.r, L.start.c)] = true;
+      var g0 = 0, gi0 = gemAt[key(L.start.r, L.start.c)];
+      if (gi0 !== undefined) g0 = 1 << gi0;
+      dfs(L.start.r, L.start.c, visited, g0, d, [{ r: L.start.r, c: L.start.c }]);
+      if (found) return d;
+    }
+    return -1;
+  }
+
+  return {
+    ARROWS: ARROWS, parse: parse, simulate: simulate, solve: solve, shortestLength: shortestLength, key: key
+  };
+});
+
+</script>
+<script>
+'use strict';
+/* ============================================================
+   BLIND ROUTE
+   Draw the whole route first. Press Run. Tiles fall away behind you.
+   ============================================================ */
+
+var LEVELS = [
+  { "name": "First Light", "hint": "Drag from the green tile to the gold one, then press Run. Tiles fall away behind you.",
+    "grid": ["A...", "....", "....", "...B"] },
+  { "name": "Holes", "hint": "You cannot step into a hole.",
+    "grid": ["A..#", ".#.#", ".#..", "...B"] },
+  { "name": "Sharp Turn", "hint": "Red tiles are spikes. The run ends the moment you touch one.",
+    "grid": ["A....", "..X..", ".X.X.", "....B"] },
+  { "name": "Long Way", "hint": "Two routes look open. One of them stops dead.",
+    "grid": ["A...#", ".##.#", ".#..#", ".#.##", "....B"] },
+  { "name": "Narrow", "hint": "The short cut runs through spikes.",
+    "grid": ["A.#..", "..X..", ".#X#.", ".#.#.", "....B"] },
+  { "name": "Round Trip", "hint": "The gold tile stays locked until every gem is picked up.",
+    "grid": ["A...B", ".###.", ".###.", ".###.", "*...*"] },
+  { "name": "Rim Sweep", "hint": "The goal comes last. The gems come first.",
+    "grid": ["A....", ".#.#.", ".#B#.", ".#.#.", "*...*"] },
+  { "name": "Both Sides", "hint": "One lap collects everything. Half a lap collects nothing.",
+    "grid": ["A....B", ".####.", ".####.", ".####.", "**...*"] },
+  { "name": "Split Rail", "hint": "Pick the arc that carries both gems.",
+    "grid": ["A.....", ".####.", ".####.", ".####.", ".####.", "*...*B"] },
+  { "name": "Zigzag", "hint": "A dead end costs you the run, not just a step.",
+    "grid": ["A.....", ".####.", ".#....", ".####.", "....#.", "*...*B"] },
+  { "name": "Stone Gate", "hint": "Grey tiles are stone. Stone never falls, so you can cross it twice.",
+    "grid": ["A.S.B", ".#*#.", ".###."] },
+  { "name": "Twin Spurs", "hint": "Two pockets, one stone each. The order is yours to pick.",
+    "grid": ["A.S.S.B", ".#*#*#.", ".#####."] },
+  { "name": "Three Pockets", "hint": "Three pockets. The stone is the only way back out of each.",
+    "grid": ["A.S.S.S.B", ".#*#*#*#.", ".#######."] },
+  { "name": "Hazard Alley", "hint": "Every gap in the wall is one tile wide.",
+    "grid": ["A..#..", ".X.#..", "....X.", ".#..#.", ".#X#..", ".....B"] },
+  { "name": "Loop Back", "hint": "Going back is not allowed. Plan the whole shape first.",
+    "grid": ["A..*..", ".##.#.", ".#..#.", ".#.##.", "*....B"] },
+  { "name": "Threading", "hint": "The goal sits right beside the start, and it is locked.",
+    "grid": ["A.*...", ".####.", "B...#.", ".####.", "...*.."] },
+  { "name": "Crossroads", "hint": "The near goal is a trap. The far one is the way.",
+    "grid": ["A.*....", ".#####.", "B....#.", ".#####.", "...*..*"] },
+  { "name": "Hazard Rim", "hint": "Spikes close the short arc completely.",
+    "grid": ["A.X..B", ".####.", ".####.", ".####.", "*...**"] },
+  { "name": "Long Ring", "hint": "Seven across. Count the gems before you draw.",
+    "grid": ["A.....B", ".#####.", ".#####.", ".#####.", "**...**"] },
+  { "name": "Wide Ring", "hint": "Eight across, six deep. No short cuts.",
+    "grid": ["A......B", ".######.", ".######.", ".######.", ".######.", "**....**"] },
+  { "name": "Chokepoint", "hint": "One tile wide in places. Get it wrong and the way back is gone.",
+    "grid": ["A..#...", ".X.#...", "...#.X.", ".#...X.", ".#..#..", ".#X.#..", "......B"] },
+  { "name": "Deep Rim", "hint": "A spine runs down the middle. Use it once, at the right moment.",
+    "grid": ["A....*.", ".##.##.", ".##.##.", ".##B##.", ".##.##.", ".##.##.", "*...*.*"] },
+  { "name": "Long Haul", "hint": "Seven by seven. Nothing is optional.",
+    "grid": ["A.*....", ".#####.", "B....#.", ".#####.", "...*...", ".#####.", "..*...B"] },
+  { "name": "Four Corners", "hint": "The near goal is a trap. Go the long way round.",
+    "grid": ["A..B..*", ".#####.", ".#####.", ".#####.", ".#####.", ".#####.", "*..*..*"] },
+  { "name": "Hourglass", "hint": "The waist is the only way across.",
+    "grid": ["A.*....", ".#####.", ".......", "...#...", ".......", ".#####.", "*..*..B"] },
+  { "name": "Lattice", "hint": "Every opening you pass is one you cannot pass again.",
+    "grid": ["A..#...*", ".X.#.#..", "...#.#..", ".#...#X.", ".#.#.#..", ".#.#..#.", "*..#...B"] },
+  { "name": "Four Pockets", "hint": "Four pockets and four stones. One order fits.",
+    "grid": ["A.S.S.S.S.B", ".#*#*#*#*#.", ".#########."] },
+  { "name": "Stone Web", "hint": "Two hubs, six gems. Every detour is paid for in order.",
+    "grid": ["...A...", "...#...", "..*S*..", "...#...", "..*S*..", "...#...", "..*B*.."] },
+  { "name": "Twin Pockets", "hint": "Two long pockets, one stone each, one order.",
+    "grid": ["A.S..S.B", ".#*##*#.", ".######."] },
+  { "name": "Tightrope", "hint": "The spikes leave exactly one line.",
+    "grid": ["A..#...", ".X.#.X.", "...#...", ".#...#.", ".#.X.#.", ".#...#.", "**.*..B"] },
+  { "name": "Dead Centre", "hint": "The goal sits in the middle. Everything else comes first.",
+    "grid": ["A.....B", ".#S#S#.", ".#.#.#.", ".#.#.#.", ".#.#.#.", ".#S#S#.", "**...**"] },
+  { "name": "Full Circuit", "hint": "A full lap of the rim, in one direction, without a pause.",
+    "grid": ["A......B", ".######.", ".######.", ".######.", ".######.", ".######.", "**.**.**"] },
+  { "name": "Pincer", "hint": "Two arms close on the goal. Only one order works.",
+    "grid": ["A..#...*", ".X.#.#..", "...#.#..", ".#...#X.", ".#.#.#..", ".#.#..#.", "*..#...B"] },
+  { "name": "The Order", "hint": "The collapse order is the puzzle. Think in steps, not in shape.",
+    "grid": ["..*A*..", "...#...", ".#.S.#.", ".*.S.*.", ".#.S.#.", "...#...", "..*B*.."] },
+  { "name": "Last Gate", "hint": "Six gems, four stones, one route that holds together.",
+    "grid": ["A.S.S.B", ".#*#*#.", "...#...", ".#*#*#.", "...#...", ".#.#.#.", "*..*..B"] },
+  { "name": "Blind Route", "hint": "Everything you have learned, in one board.",
+    "grid": ["A....*...", ".###.###.", ".###.###.", ".###B###.", ".###.###.", ".###.###.", "*...*...*"] }
+]
+;
+
+var canvas = document.getElementById('board');
+var ctx = canvas.getContext('2d');
+var CELL = 40, DPR = 1;
+
+var COL = {
+  floorA: '#35426b', floorB: '#232e4e', floorTop: '#4a5a8c',
+  stoneA: '#5d6884', stoneB: '#3d465c', stoneTop: '#7d89a8',
+  hazA: '#3f1f2c', hazB: '#281420', hazSpike: '#ff5a4d', hazSpike2: '#b8322a',
+  goalA: '#7d6220', goalB: '#54400f', goalRing: '#ffcc4d',
+  startA: '#175540', startB: '#0d3527', startRing: '#3ff0a0',
+  holeRim: '#0d1424', hole: '#05070f',
+  route: '#5ee1ff', gem: '#66d9ff', gemHi: '#d6f6ff', char: '#ffe066', charDark: '#4a3a00'
+};
+
+var S = {
+  screen: 'menu',
+  idx: 0,
+  level: null,
+  route: [],
+  drawing: false,
+  phase: 'draw',
+  runIdx: 0,
+  runEnd: 0,
+  runT: 0,
+  stepMs: 195,
+  check: null,
+  collapsed: {},
+  collapseAnim: {},
+  gemsGot: {},
+  failKey: null,
+  failReason: '',
+  paused: false,
+  sound: true,
+  unlocked: 1,
+  best: {},
+  char: { r: 0, c: 0, fr: 0, fc: 0, t: 1 },
+  inGameplay: false,
+  clock: 0
+};
+
+function k(r, c) { return r + ',' + c; }
+
+/* ---------------- layout ---------------- */
+
+function layout() {
+  var L = S.level; if (!L) return;
+  var wrap = document.getElementById('boardWrap');
+  var aw = wrap.clientWidth - 14;
+  var ah = wrap.clientHeight - 14;
+  var cell = Math.floor(Math.min(aw / L.cols, ah / L.rows));
+  if (!isFinite(cell) || cell < 10) cell = 10;
+  CELL = cell;
+  var w = cell * L.cols, h = cell * L.rows;
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  canvas.width = Math.round(w * DPR);
+  canvas.height = Math.round(h * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+
+/* ---------------- shape helpers ---------------- */
+
+function rr(x, y, w, h, rad) {
+  var r = Math.min(rad, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function grad(x, y, w, h, a, b) {
+  var g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, a); g.addColorStop(1, b);
+  return g;
+}
+
+/* ---------------- tiles ---------------- */
+
+function drawHole(x, y, pad, s) {
+  ctx.save();
+  rr(x + pad, y + pad, s, s, CELL * 0.22);
+  ctx.fillStyle = COL.hole;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, CELL * 0.035);
+  ctx.strokeStyle = 'rgba(120,145,200,.14)';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTile(r, c, t) {
+  var key = k(r, c);
+  var pad = Math.max(1.5, CELL * 0.055);
+  var s = CELL - pad * 2;
+  var x = c * CELL, y = r * CELL;
+  var anim = S.collapseAnim[key];
+
+  if (S.collapsed[key] && anim === undefined) { drawHole(x, y, pad, s); return; }
+
+  ctx.save();
+  if (anim !== undefined) {
+    ctx.globalAlpha = Math.max(0, 1 - anim * 1.05);
+    var cx = x + CELL / 2, cy = y + CELL / 2;
+    var sc = 1 - 0.8 * anim;
+    ctx.translate(cx, cy); ctx.rotate(anim * 0.5); ctx.scale(sc, sc); ctx.translate(-cx, -cy);
+  }
+
+  var rad = CELL * 0.22;
+  var a, b, top;
+  if (t.hazard) { a = COL.hazA; b = COL.hazB; top = 'rgba(255,90,77,.35)'; }
+  else if (t.stone) { a = COL.stoneA; b = COL.stoneB; top = COL.stoneTop; }
+  else if (t.goal) { a = COL.goalA; b = COL.goalB; top = 'rgba(255,204,77,.55)'; }
+  else if (t.start) { a = COL.startA; b = COL.startB; top = 'rgba(63,240,160,.55)'; }
+  else { a = COL.floorA; b = COL.floorB; top = COL.floorTop; }
+
+  rr(x + pad, y + pad, s, s, rad);
+  ctx.fillStyle = grad(x, y, s, s, a, b);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.32)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // top edge highlight
+  ctx.save();
+  rr(x + pad, y + pad, s, s, rad);
+  ctx.clip();
+  ctx.fillStyle = top;
+  ctx.globalAlpha = (ctx.globalAlpha) * 0.5;
+  ctx.fillRect(x + pad, y + pad, s, Math.max(1, CELL * 0.055));
+  ctx.restore();
+
+  if (t.hazard) {
+    ctx.fillStyle = COL.hazSpike2;
+    for (var i = 0; i < 3; i++) {
+      var bw = s / 3, bx = x + pad + i * bw;
+      ctx.beginPath();
+      ctx.moveTo(bx + bw * 0.12, y + pad + s * 0.86);
+      ctx.lineTo(bx + bw * 0.5, y + pad + s * 0.30);
+      ctx.lineTo(bx + bw * 0.88, y + pad + s * 0.86);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = COL.hazSpike;
+    for (i = 0; i < 3; i++) {
+      bw = s / 3; bx = x + pad + i * bw;
+      ctx.beginPath();
+      ctx.moveTo(bx + bw * 0.24, y + pad + s * 0.82);
+      ctx.lineTo(bx + bw * 0.5, y + pad + s * 0.40);
+      ctx.lineTo(bx + bw * 0.76, y + pad + s * 0.82);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  if (t.stone) {
+    ctx.fillStyle = 'rgba(255,255,255,.14)';
+    var d = s * 0.1;
+    ctx.beginPath(); ctx.arc(x + pad + s * 0.32, y + pad + s * 0.62, d, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + pad + s * 0.68, y + pad + s * 0.42, d * 0.8, 0, 6.283); ctx.fill();
+  }
+
+  if (t.start) {
+    ctx.strokeStyle = COL.startRing;
+    ctx.lineWidth = Math.max(1.6, CELL * 0.07);
+    ctx.beginPath();
+    ctx.arc(x + CELL / 2, y + CELL / 2, s * 0.27, 0, 6.283);
+    ctx.stroke();
+  }
+
+  if (t.goal) {
+    var locked = gemsLeft() > 0;
+    ctx.save();
+    ctx.translate(x + CELL / 2, y + CELL / 2);
+    if (locked) {
+      ctx.strokeStyle = 'rgba(255,204,77,.42)';
+      ctx.lineWidth = Math.max(1.4, CELL * 0.06);
+      ctx.beginPath(); ctx.arc(0, -s * 0.10, s * 0.15, Math.PI, 0); ctx.stroke();
+      rr(-s * 0.22, -s * 0.10, s * 0.44, s * 0.34, s * 0.06);
+      ctx.fillStyle = 'rgba(255,204,77,.42)'; ctx.fill();
+    } else {
+      ctx.fillStyle = COL.goalRing;
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.30); ctx.lineTo(s * 0.26, -s * 0.16);
+      ctx.lineTo(s * 0.26, s * 0.16); ctx.lineTo(0, s * 0.30);
+      ctx.lineTo(-s * 0.26, s * 0.16); ctx.lineTo(-s * 0.26, -s * 0.16);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(60,42,0,.55)';
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.08, 0, 6.283); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  if (t.gem && !S.gemsGot[key]) {
+    var pulse = 0.86 + 0.14 * Math.sin(S.clock * 3 + r + c);
+    ctx.save();
+    ctx.translate(x + CELL / 2, y + CELL / 2);
+    ctx.rotate(Math.PI / 4);
+    var gs = s * 0.19 * pulse;
+    ctx.fillStyle = COL.gem;
+    ctx.fillRect(-gs, -gs, gs * 2, gs * 2);
+    ctx.fillStyle = COL.gemHi;
+    ctx.fillRect(-gs * 0.45, -gs * 0.45, gs * 0.9, gs * 0.9);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function gemsLeft() {
+  var L = S.level, n = 0;
+  if (!L) return 0;
+  for (var i = 0; i < L.gems.length; i++) {
+    if (!S.gemsGot[k(L.gems[i].r, L.gems[i].c)]) n++;
+  }
+  return n;
+}
+
+/* ---------------- route + character ---------------- */
+
+function drawRoute() {
+  var rt = S.route;
+  if (rt.length < 2) return;
+  var mid = function (p) { return [p.c * CELL + CELL / 2, p.r * CELL + CELL / 2]; };
+  var live = S.phase === 'draw';
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = live ? 'rgba(94,225,255,.72)' : 'rgba(94,225,255,.22)';
+  ctx.lineWidth = Math.max(2, CELL * 0.15);
+  ctx.beginPath();
+  for (var i = 0; i < rt.length; i++) {
+    var m = mid(rt[i]);
+    if (i === 0) ctx.moveTo(m[0], m[1]); else ctx.lineTo(m[0], m[1]);
+  }
+  ctx.stroke();
+
+  if (live) {
+    ctx.fillStyle = 'rgba(180,245,255,.9)';
+    var rad = Math.max(1.2, CELL * 0.045);
+    for (i = 0; i < rt.length; i++) {
+      m = mid(rt[i]);
+      ctx.beginPath(); ctx.arc(m[0], m[1], rad, 0, 6.283); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawChar() {
+  var ch = S.char;
+  var fx = ch.fc + (ch.c - ch.fc) * ch.t;
+  var fy = ch.fr + (ch.r - ch.fr) * ch.t;
+  var x = fx * CELL + CELL / 2, y = fy * CELL + CELL / 2;
+  var rad = CELL * 0.25;
+  var hop = Math.sin(ch.t * Math.PI) * CELL * 0.10;
+  var squash = 1 + Math.sin(ch.t * Math.PI) * 0.09;
+
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.fillStyle = '#000';
+  ctx.beginPath();
+  ctx.ellipse(x, y + rad * 0.95, rad * 0.85, rad * 0.30, 0, 0, 6.283);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(x, y - hop);
+  ctx.fillStyle = COL.char;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rad * squash, rad / squash, 0, 0, 6.283);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.45)';
+  ctx.beginPath();
+  ctx.ellipse(-rad * 0.28, -rad * 0.34, rad * 0.28, rad * 0.18, -0.5, 0, 6.283);
+  ctx.fill();
+  ctx.fillStyle = COL.charDark;
+  var er = Math.max(1.1, rad * 0.17);
+  ctx.beginPath(); ctx.arc(-rad * 0.30, -rad * 0.06, er, 0, 6.283); ctx.fill();
+  ctx.beginPath(); ctx.arc(rad * 0.30, -rad * 0.06, er, 0, 6.283); ctx.fill();
+  ctx.restore();
+}
+
+function drawFailMark() {
+  if (!S.failKey) return;
+  var p = S.failKey.split(',');
+  var r = +p[0], c = +p[1];
+  var x = c * CELL + CELL / 2, y = r * CELL + CELL / 2;
+  var pulse = 0.55 + 0.45 * Math.sin(S.clock * 7);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,90,77,' + (0.5 + pulse * 0.5) + ')';
+  ctx.lineWidth = Math.max(2, CELL * 0.08);
+  ctx.beginPath(); ctx.arc(x, y, CELL * 0.38, 0, 6.283); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,90,77,' + (0.6 + pulse * 0.4) + ')';
+  var a = CELL * 0.16;
+  ctx.lineWidth = Math.max(2, CELL * 0.09);
+  ctx.beginPath();
+  ctx.moveTo(x - a, y - a); ctx.lineTo(x + a, y + a);
+  ctx.moveTo(x + a, y - a); ctx.lineTo(x - a, y + a);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function draw() {
+  var L = S.level;
+  if (!L) return;
+  S.clock += 0.016;
+  ctx.clearRect(0, 0, CELL * L.cols, CELL * L.rows);
+  for (var r = 0; r < L.rows; r++) {
+    for (var c = 0; c < L.cols; c++) {
+      var t = L.tiles[r][c];
+      if (!t.walkable) continue;
+      drawTile(r, c, t);
+    }
+  }
+  drawRoute();
+  if (S.phase === 'run' || S.phase === 'draw') drawChar();
+  if (S.phase === 'fail' || S.phase === 'win') { drawChar(); drawFailMark(); }
+}
+
+/* ---------------- audio ---------------- */
+
+var AC = null, MASTER = null, AUDIO_MUTED = false;
+
+function audioInit() {
+  if (AC) return;
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    AC = new Ctx();
+    MASTER = AC.createGain();
+    MASTER.gain.value = 0.20;
+    MASTER.connect(AC.destination);
+  } catch (e) { AC = null; }
+}
+
+function tone(f, dur, type, vol, slideTo, delay) {
+  if (!AC || AUDIO_MUTED || !S.sound) return;
+  var t = AC.currentTime + (delay || 0);
+  var o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(f, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol || 0.5, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(MASTER);
+  o.start(t); o.stop(t + dur + 0.03);
+}
+
+function noiseBurst(dur, vol, cutoff) {
+  if (!AC || AUDIO_MUTED || !S.sound) return;
+  var n = Math.floor(AC.sampleRate * dur);
+  var buf = AC.createBuffer(1, n, AC.sampleRate);
+  var d = buf.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  var src = AC.createBufferSource(); src.buffer = buf;
+  var f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = cutoff || 900;
+  var g = AC.createGain(); g.gain.value = vol || 0.4;
+  src.connect(f); f.connect(g); g.connect(MASTER);
+  src.start();
+}
+
+function sfx(name) {
+  if (!AC || AUDIO_MUTED || !S.sound) return;
+  switch (name) {
+    case 'tick': tone(620, 0.045, 'square', 0.10); break;
+    case 'step': tone(360, 0.075, 'sine', 0.20, 280); break;
+    case 'collapse': noiseBurst(0.16, 0.30, 700); tone(140, 0.14, 'sine', 0.16, 70); break;
+    case 'gem': tone(880, 0.09, 'triangle', 0.22); tone(1320, 0.10, 'triangle', 0.16, null, 0.06); break;
+    case 'run': tone(300, 0.10, 'square', 0.14, 520); break;
+    case 'fail': tone(220, 0.30, 'sawtooth', 0.18, 90); tone(150, 0.34, 'sine', 0.14, 60, 0.05); break;
+    case 'win': [523, 659, 784, 1046].forEach(function (f, i) { tone(f, 0.16, 'triangle', 0.20, null, i * 0.09); }); break;
+    case 'click': tone(760, 0.04, 'square', 0.12); break;
+    case 'nope': tone(200, 0.12, 'square', 0.14, 150); break;
+  }
+}
+
+/* ---------------- save ---------------- */
+
+var SAVE_KEY = 'blindroute.save.v1';
+
+function loadSave() {
+  try {
+    var raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return;
+    var d = JSON.parse(raw);
+    if (d && typeof d === 'object') {
+      if (typeof d.u === 'number') S.unlocked = Math.max(1, Math.min(LEVELS.length, d.u));
+      if (typeof d.s === 'number') S.sound = !!d.s;
+      if (d.b && typeof d.b === 'object') S.best = d.b;
+    }
+  } catch (e) { }
+}
+
+function saveGame() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ u: S.unlocked, s: S.sound ? 1 : 0, b: S.best }));
+  } catch (e) { }
+}
+
+/* ---------------- GamePix SDK ---------------- */
+
+function gpLoading(p) {
+  try { if (window.GamePix && GamePix.lifecycle) GamePix.lifecycle.loading(p); } catch (e) { }
+}
+function gpLoaded() {
+  try {
+    if (window.GamePix && GamePix.lifecycle && GamePix.lifecycle.loaded) {
+      return Promise.resolve(GamePix.lifecycle.loaded()).catch(function () { });
+    }
+  } catch (e) { }
+  return Promise.resolve();
+}
+function gpStart() {
+  S.inGameplay = true;
+  try { if (window.GamePix && GamePix.lifecycle) GamePix.lifecycle.gameStart(); } catch (e) { }
+}
+function gpStop() {
+  if (!S.inGameplay) return;
+  S.inGameplay = false;
+  try { if (window.GamePix && typeof GamePix.gameStop === 'function') GamePix.gameStop(); } catch (e) { }
+}
+function gpHappy(t) { try { if (window.GamePix) GamePix.happyMoment(t); } catch (e) { } }
+function gpSad(t) { try { if (window.GamePix) GamePix.sadMoment(t); } catch (e) { } }
+
+/* A pause with no matching resume would freeze the game for good. The platform
+   always sends a resume, but if one never arrives the player must not be stranded,
+   so a pause is given a long leash and then released. */
+var pauseWatchdog = null;
+
+function releasePause() {
+  if (pauseWatchdog) { clearTimeout(pauseWatchdog); pauseWatchdog = null; }
+  if (!S.paused) return;
+  S.paused = false;
+  AUDIO_MUTED = false;
+  if (AC && AC.state === 'suspended' && S.sound) { try { AC.resume(); } catch (e) { } }
+}
+
+function onPause() {
+  if (S.paused) return;
+  S.paused = true;
+  AUDIO_MUTED = true;
+  if (AC && AC.state === 'running') { try { AC.suspend(); } catch (e) { } }
+  if (pauseWatchdog) clearTimeout(pauseWatchdog);
+  pauseWatchdog = setTimeout(function () { pauseWatchdog = null; releasePause(); }, 10000);
+}
+function onResume() {
+  releasePause();
+}
+
+/* ---------------- DOM refs ---------------- */
+
+function $(id) { return document.getElementById(id); }
+var elRun = $('btnRun'), elUndo = $('btnUndo'), elClear = $('btnClear'),
+  elRestart = $('btnRestart'), elLevels = $('btnLevels'), elSound = $('btnSound');
+
+/* ---------------- HUD ---------------- */
+
+function updateHUD() {
+  var L = S.level; if (!L) return;
+  $('levelName').textContent = 'LEVEL ' + (S.idx + 1) + ' / ' + LEVELS.length + '  \u00b7  ' + L.name;
+  var parts = [];
+  if (L.gems.length) parts.push('GEMS ' + (L.gems.length - gemsLeft()) + '/' + L.gems.length);
+  parts.push('STEPS ' + Math.max(0, S.route.length - 1));
+  if (S.phase === 'run') parts.push('RUNNING');
+  if (S.phase === 'fail') parts.push('FAILED');
+  if (S.phase === 'win') parts.push('CLEARED');
+  $('hudSub').textContent = parts.join('  \u00b7  ');
+}
+
+function canRun() {
+  var rt = S.route;
+  if (S.phase !== 'draw' || rt.length < 2) return false;
+  var last = rt[rt.length - 1];
+  var t = S.level.tiles[last.r][last.c];
+  return !!(t && t.goal);
+}
+
+function updateButtons() {
+  var editable = S.phase === 'draw';
+  elRun.disabled = !canRun();
+  elUndo.disabled = !editable || S.route.length <= 1;
+  elClear.disabled = !editable || S.route.length <= 1;
+  elRestart.disabled = S.phase === 'run';
+}
+
+var toastTimer = null;
+function showToast(msg, ms) {
+  var el = $('hint');
+  if (!el) return;
+  if (!msg) { el.classList.remove('show'); return; }
+  el.textContent = msg;
+  el.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  if (ms > 0) toastTimer = setTimeout(function () { el.classList.remove('show'); }, ms);
+}
+
+/* ---------------- level lifecycle ---------------- */
+
+function hideOverlays() {
+  ['overlayMenu', 'overlayLevels', 'overlayResult', 'overlayAd'].forEach(function (id) {
+    $(id).classList.remove('show');
+  });
+}
+
+function loadLevel(i) {
+  S.idx = Math.max(0, Math.min(LEVELS.length - 1, i));
+  S.level = BR.parse(LEVELS[S.idx]);
+  S.route = [{ r: S.level.start.r, c: S.level.start.c }];
+  S.phase = 'draw';
+  S.collapsed = {}; S.collapseAnim = {}; S.gemsGot = {};
+  S.failKey = null; S.failReason = ''; S.check = null;
+  S.runT = 0; S.runIdx = 0; S.runEnd = 0; S.drawing = false;
+  S.char.r = S.level.start.r; S.char.c = S.level.start.c;
+  S.char.fr = S.char.r; S.char.fc = S.char.c; S.char.t = 1;
+  $('boardWrap').classList.remove('locked');
+  cancelResult();
+  hideOverlays();
+  S.screen = 'play';
+  layout();
+  updateHUD(); updateButtons();
+  showToast(S.level.hint, 3400);
+  gpStart();
+}
+
+function resetLevel() {
+  S.route = [{ r: S.level.start.r, c: S.level.start.c }];
+  S.phase = 'draw';
+  S.collapsed = {}; S.collapseAnim = {}; S.gemsGot = {};
+  S.failKey = null; S.failReason = ''; S.check = null;
+  S.runT = 0; S.runIdx = 0; S.runEnd = 0; S.drawing = false;
+  S.char.r = S.level.start.r; S.char.c = S.level.start.c;
+  S.char.fr = S.char.r; S.char.fc = S.char.c; S.char.t = 1;
+  $('boardWrap').classList.remove('locked');
+  cancelResult();
+  // A retry replays the same level, so the session never ended: no new gameStart
+  // signal, but the next finish should still report gameStop.
+  S.inGameplay = true;
+  updateHUD(); updateButtons();
+}
+
+/* ---------------- input ---------------- */
+
+function tileAt(clientX, clientY) {
+  var L = S.level; if (!L) return null;
+  var r = canvas.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  var fx = (clientX - r.left) / r.width * L.cols;
+  var fy = (clientY - r.top) / r.height * L.rows;
+  var c = Math.floor(fx), rr2 = Math.floor(fy);
+  if (c < 0 || rr2 < 0 || c >= L.cols || rr2 >= L.rows) return null;
+  return { r: rr2, c: c };
+}
+
+function stepToward(last, target) {
+  var dc = target.c - last.c, dr = target.r - last.r;
+  var cands = [];
+  if (Math.abs(dc) >= Math.abs(dr)) {
+    if (dc) cands.push({ r: last.r, c: last.c + Math.sign(dc) });
+    if (dr) cands.push({ r: last.r + Math.sign(dr), c: last.c });
+  } else {
+    if (dr) cands.push({ r: last.r + Math.sign(dr), c: last.c });
+    if (dc) cands.push({ r: last.r, c: last.c + Math.sign(dc) });
+  }
+  for (var i = 0; i < cands.length; i++) {
+    var t = S.level.tiles[cands[i].r] && S.level.tiles[cands[i].r][cands[i].c];
+    if (t && t.walkable) return cands[i];
+  }
+  return null;
+}
+
+function extendTo(target) {
+  var guard = 0;
+  while (guard++ < 400) {
+    var n = S.route.length;
+    var last = S.route[n - 1];
+    if (last.r === target.r && last.c === target.c) return;
+    if (n >= 2) {
+      var prev = S.route[n - 2];
+      if (prev.r === target.r && prev.c === target.c) { S.route.pop(); updateHUD(); updateButtons(); return; }
+    }
+    var st = stepToward(last, target);
+    if (!st) return;
+    if (n >= 2 && st.r === S.route[n - 2].r && st.c === S.route[n - 2].c) {
+      S.route.pop(); updateHUD(); continue;
+    }
+    S.route.push(st);
+    sfx('tick');
+    updateHUD(); updateButtons();
+  }
+}
+
+function onDown(e) {
+  if (S.phase !== 'draw') return;
+  audioInit();
+  if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (err) { } }
+  var t = tileAt(e.clientX, e.clientY);
+  if (!t) return;
+  var idx = -1;
+  for (var i = 0; i < S.route.length; i++) {
+    if (S.route[i].r === t.r && S.route[i].c === t.c) { idx = i; break; }
+  }
+  if (idx < 0) return;
+  S.route.length = idx + 1;
+  S.drawing = true;
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
+  if (e.cancelable) e.preventDefault();
+  updateHUD(); updateButtons();
+}
+
+function onMove(e) {
+  if (!S.drawing || S.phase !== 'draw') return;
+  var t = tileAt(e.clientX, e.clientY);
+  if (!t) return;
+  if (e.cancelable) e.preventDefault();
+  extendTo(t);
+}
+
+function onUp() {
+  if (!S.drawing) return;
+  S.drawing = false;
+  updateHUD(); updateButtons();
+}
+
+/* ---------------- run ---------------- */
+
+function beginRun() {
+  if (!canRun()) return;
+  var chk = BR.simulate(S.level, S.route);
+  S.check = chk;
+  S.collapsed = {}; S.collapseAnim = {}; S.gemsGot = {};
+  S.failKey = null; S.failReason = '';
+  S.runIdx = 0; S.runT = 0;
+  S.runEnd = chk.ok ? S.route.length - 1 : Math.max(0, chk.at || 0);
+  S.char.r = S.route[0].r; S.char.c = S.route[0].c;
+  S.char.fr = S.char.r; S.char.fc = S.char.c; S.char.t = 1;
+  S.phase = 'run';
+  $('boardWrap').classList.add('locked');
+  showToast('', 0);
+  sfx('run');
+  updateHUD(); updateButtons();
+}
+
+function doStep() {
+  var L = S.level, rt = S.route;
+  if (S.runIdx >= S.runEnd) return;
+  var from = rt[S.runIdx], to = rt[S.runIdx + 1];
+  var ft = L.tiles[from.r][from.c];
+  if (ft && !ft.stone) S.collapseAnim[k(from.r, from.c)] = 0.001;
+  S.char.fr = from.r; S.char.fc = from.c;
+  S.char.r = to.r; S.char.c = to.c;
+  S.char.t = 0;
+  S.runIdx++;
+  var tt = L.tiles[to.r][to.c];
+  if (tt && tt.gem && !S.gemsGot[k(to.r, to.c)]) {
+    S.gemsGot[k(to.r, to.c)] = true;
+    sfx('gem');
+  } else {
+    sfx('step');
+  }
+  if (ft && !ft.stone) sfx('collapse');
+  updateHUD();
+}
+
+function tick(dt) {
+  if (S.phase === 'run' && !S.paused) {
+    if (S.runIdx < S.runEnd) {
+      S.runT += dt;
+      if (S.runT >= S.stepMs) { S.runT -= S.stepMs; doStep(); }
+      S.char.t = Math.max(0, Math.min(1, S.runT / S.stepMs));
+    } else {
+      S.char.t = Math.min(1, S.char.t + dt / S.stepMs);
+      if (S.char.t >= 1) finishRun();
+    }
+  }
+  var keys = Object.keys(S.collapseAnim);
+  for (var i = 0; i < keys.length; i++) {
+    var kk = keys[i];
+    S.collapseAnim[kk] += dt / 250;
+    if (S.collapseAnim[kk] >= 1) { delete S.collapseAnim[kk]; S.collapsed[kk] = true; }
+  }
+}
+
+function finishRun() {
+  var chk = S.check;
+  if (chk && chk.ok) {
+    S.phase = 'win';
+    S.failKey = null;
+    markCleared();
+    sfx('win');
+    gpHappy('level_complete');
+    gpStop();
+    scheduleResult(true);
+  } else {
+    S.phase = 'fail';
+    S.failReason = chk ? chk.reason : 'unknown';
+    S.failKey = chk && chk.atTile ? k(chk.atTile.r, chk.atTile.c) : null;
+    sfx('fail');
+    gpSad('level_failed');
+    gpStop();
+    scheduleResult(false);
+  }
+  updateHUD(); updateButtons();
+}
+
+function markCleared() {
+  var steps = S.route.length - 1;
+  if (S.best[S.idx] === undefined || steps < S.best[S.idx]) S.best[S.idx] = steps;
+  if (S.unlocked < S.idx + 2) S.unlocked = Math.min(LEVELS.length, S.idx + 2);
+  saveGame();
+  refreshLevelGrid();
+}
+
+/* ---------------- result panel ---------------- */
+
+function failText() {
+  var c = S.check;
+  if (!c) return 'The route did not finish.';
+  var st = Math.max(1, c.at || 0);
+  switch (c.reason) {
+    case 'hazard': return 'Step ' + st + ': spikes. The run ends on contact.';
+    case 'collapsed': return 'Step ' + st + ': that tile had already fallen.';
+    case 'locked': return 'You reached the goal, but ' + (c.gemsLeft || 1) + ' gem(s) were still on the board. The goal stays locked.';
+    case 'notgoal': return 'The route has to end on the gold tile.';
+    case 'void': return 'Step ' + st + ': there is no tile there.';
+    case 'oneway': return 'Step ' + st + ': that tile only lets you leave one way.';
+    default: return 'The route did not finish.';
+  }
+}
+
+var resultTimer = null;
+function scheduleResult(win) {
+  if (resultTimer) clearTimeout(resultTimer);
+  resultTimer = setTimeout(function () { resultTimer = null; showResult(win); }, win ? 850 : 1250);
+}
+function cancelResult() {
+  if (resultTimer) { clearTimeout(resultTimer); resultTimer = null; }
+  $('overlayResult').classList.remove('show');
+}
+
+function showResult(win) {
+  var g = $('resGlyph'), t = $('resTitle'), b = $('resBody'),
+    bn = $('btnResNext'), br = $('btnResRetry');
+  if (win) {
+    g.textContent = '\u2713'; g.style.color = '#3ff0a0';
+    t.textContent = 'LEVEL CLEARED';
+    var gl = S.level.gems.length;
+    b.textContent = (S.route.length - 1) + ' steps' + (gl ? '  \u00b7  ' + gl + '/' + gl + ' gems' : '');
+    bn.style.display = '';
+    bn.textContent = (S.idx < LEVELS.length - 1) ? 'Next Level' : 'Back to Levels';
+    br.style.display = 'none';
+  } else {
+    g.textContent = '\u2715'; g.style.color = '#ff5a4d';
+    t.textContent = 'RUN FAILED';
+    b.textContent = failText();
+    bn.style.display = 'none';
+    br.style.display = '';
+  }
+  $('overlayResult').classList.add('show');
+}
+
+/* ---------------- interstitial ---------------- */
+
+function requestAd(then) {
+  var ov = $('overlayAd');
+  var fired = false;
+  var t0 = Date.now();
+  var dismiss = function () {
+    if (fired) return;
+    fired = true;
+    var wait = Math.max(0, 950 - (Date.now() - t0));
+    setTimeout(function () {
+      ov.classList.remove('show');
+      then();
+    }, wait);
+  };
+  var hasSDK = !!(window.GamePix && GamePix.ads && GamePix.ads.interstitial);
+  if (!hasSDK) { then(); return; }
+  ov.classList.add('show');
+  var guard = setTimeout(dismiss, 7000);
+  var p = null;
+  try { p = GamePix.ads.interstitial(); } catch (e) { p = null; }
+  if (p && typeof p.then === 'function') {
+    p.then(function () { clearTimeout(guard); dismiss(); },
+      function () { clearTimeout(guard); dismiss(); });
+  } else {
+    setTimeout(function () { clearTimeout(guard); dismiss(); }, 1200);
+  }
+}
+
+/* ---------------- level grid ---------------- */
+
+function buildLevelGrid() {
+  var g = $('levelGrid');
+  g.innerHTML = '';
+  for (var i = 0; i < LEVELS.length; i++) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lvlbtn';
+    b.textContent = String(i + 1);
+    b.setAttribute('data-i', String(i));
+    b.addEventListener('click', function (ev) {
+      var n = parseInt(this.getAttribute('data-i'), 10);
+      audioInit(); sfx('click');
+      loadLevel(n);
+    });
+    g.appendChild(b);
+  }
+}
+
+function refreshLevelGrid() {
+  var kids = $('levelGrid').children;
+  for (var i = 0; i < kids.length; i++) {
+    var b = kids[i], n = i + 1, cls = 'lvlbtn';
+    if (n > S.unlocked) { cls += ' lock'; b.disabled = true; b.textContent = String(n); }
+    else {
+      b.disabled = false;
+      b.textContent = String(n);
+      if (S.best[i] !== undefined) cls += ' done';
+      if (i === S.idx && S.screen !== 'menu') cls += ' cur';
+    }
+    b.className = cls;
+  }
+}
+
+/* ---------------- screens ---------------- */
+
+function showMenu() {
+  S.screen = 'menu';
+  hideOverlays();
+  refreshLevelGrid();
+  $('overlayMenu').classList.add('show');
+}
+
+function showLevels() {
+  S.screen = 'levels';
+  refreshLevelGrid();
+  $('overlayMenu').classList.remove('show');
+  $('overlayResult').classList.remove('show');
+  $('overlayLevels').classList.add('show');
+}
+
+/* ---------------- wiring ---------------- */
+
+function bindUI() {
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('pointerleave', onUp);
+  window.addEventListener('pointerup', onUp);
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  elRun.addEventListener('click', function () { audioInit(); sfx('click'); beginRun(); });
+  elUndo.addEventListener('click', function () {
+    audioInit(); sfx('click');
+    if (S.phase !== 'draw') return;
+    if (S.route.length > 1) S.route.pop();
+    updateHUD(); updateButtons();
+  });
+  elClear.addEventListener('click', function () {
+    audioInit(); sfx('click');
+    if (S.phase !== 'draw') return;
+    S.route = [{ r: S.level.start.r, c: S.level.start.c }];
+    updateHUD(); updateButtons();
+  });
+  elRestart.addEventListener('click', function () { audioInit(); sfx('click'); resetLevel(); });
+  elLevels.addEventListener('click', function () { audioInit(); sfx('click'); showLevels(); });
+  elSound.addEventListener('click', function () {
+    audioInit(); S.sound = !S.sound;
+    AUDIO_MUTED = false;
+    if (AC && AC.state === 'suspended' && S.sound) { try { AC.resume(); } catch (e) { } }
+    elSound.classList.toggle('off', !S.sound);
+    elSound.innerHTML = '&#9834;';
+    if (S.sound) sfx('click');
+    saveGame();
+  });
+
+  $('btnPlay').addEventListener('click', function () {
+    audioInit(); sfx('click');
+    loadLevel(Math.min(LEVELS.length - 1, S.unlocked - 1));
+  });
+  $('btnMenuLevels').addEventListener('click', function () { audioInit(); sfx('click'); showLevels(); });
+  $('btnLevelsBack').addEventListener('click', function () {
+    audioInit(); sfx('click');
+    showMenu();
+  });
+  $('btnResNext').addEventListener('click', function () {
+    audioInit(); sfx('click');
+    cancelResult();
+    var next = S.idx + 1;
+    if (next >= LEVELS.length) { showLevels(); return; }
+    requestAd(function () { loadLevel(next); });
+  });
+  $('btnResRetry').addEventListener('click', function () {
+    audioInit(); sfx('click');
+    cancelResult();
+    resetLevel();
+  });
+  $('btnResLevels').addEventListener('click', function () { audioInit(); sfx('click'); showLevels(); });
+
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', function () { setTimeout(layout, 120); });
+  if (window.ResizeObserver) {
+    try { new ResizeObserver(function () { layout(); }).observe($('boardWrap')); } catch (e) { }
+  }
+}
+
+/* ---------------- boot ---------------- */
+
+var lastTs = 0;
+function loop(ts) {
+  var dt = lastTs ? Math.min(60, ts - lastTs) : 16;
+  lastTs = ts;
+  tick(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function nextFrame() {
+  return new Promise(function (res) {
+    requestAnimationFrame(function () { res(); });
+  });
+}
+
+async function boot() {
+  loadSave();
+  gpLoading(0);
+  buildLevelGrid();
+  bindUI();
+  if (window.GamePix && GamePix.events) {
+    try {
+      GamePix.events.on('pause', onPause);
+      GamePix.events.on('resume', onResume);
+    } catch (e) { }
+  }
+  elSound.classList.toggle('off', !S.sound);
+  elSound.innerHTML = '&#9834;';
+
+  await nextFrame();
+  gpLoading(45);
+
+  for (var i = 0; i < LEVELS.length; i++) BR.parse(LEVELS[i]);
+  await nextFrame();
+  gpLoading(100);
+
+  await gpLoaded();
+  S.level = BR.parse(LEVELS[0]);
+  layout();
+  showMenu();
+  requestAnimationFrame(loop);
+}
+
+boot();
+
+</script>
+</body>
+</html>
