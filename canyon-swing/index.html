@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Canyon Swing</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2324182e'/%3E%3Cpath d='M4 24h9l7-9 8 9' fill='none' stroke='%23ffb347' stroke-width='2.5' stroke-linejoin='round'/%3E%3Ccircle cx='20' cy='8' r='3' fill='%23ff7a59'/%3E%3C/svg%3E">
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; background:#150e22; overflow:hidden; }
+  body { -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; touch-action:none; }
+  #stage { position:fixed; inset:0; width:100%; height:100%; }
+  canvas { display:block; width:100%; height:100%; outline:none; touch-action:none; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="game" tabindex="0" aria-label="Canyon Swing game canvas"></canvas></div>
+<!-- GamePix SDK v3, manual lifecycle. Must load before the game bundle.
+     If this script fails (offline, or the file opened straight from disk)
+     gamepix-adapter.js detects the missing SDK and the game runs standalone. -->
+<script>window.GamePixConfig = { lifecycle: 'manual' };</script>
+<script src="https://integration.gamepix.com/sdk/v3/gamepix.sdk.js"></script>
+<script src="gamepix-adapter.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
