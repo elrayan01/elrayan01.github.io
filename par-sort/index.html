@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10182a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2363e6e2'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='20' font-weight='bold' text-anchor='middle' fill='%23092033'%3EP%3C/text%3E%3C/svg%3E">
+<script>window.GamePixConfig={lifecycle:"manual"};</script>
+<script src="https://integration.gamepix.com/sdk/v3/gamepix.sdk.js"></script>
+<title>Par Sort — The Efficiency Challenge V2</title>
+<style>
+:root{--bg:#0b1220;--panel:#131f33;--panel2:#1a2b45;--line:#2e4564;--text:#f5f8ff;--muted:#9fb1ca;--cyan:#63e6e2;--gold:#ffd166;--green:#8ce99a;--red:#ff8787}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 50% -15%,#263f60 0,#111d30 45%,#090f1b 100%);color:var(--text);font-family:Arial,Helvetica,sans-serif}
+body{min-height:100vh;padding:clamp(10px,2.5vw,24px);display:flex;align-items:center;justify-content:center}button{font:inherit;cursor:pointer}
+.app{width:min(980px,100%);display:flex;flex-direction:column;gap:14px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:11px}.brandmark{width:45px;height:45px;border-radius:14px;background:linear-gradient(145deg,#63e6e2,#4c8dff);display:grid;place-items:center;color:#092033;font-size:25px;font-weight:900;box-shadow:0 8px 22px #38bdf833}
+h1{font-size:clamp(23px,4vw,32px);margin:0;letter-spacing:.5px}.tagline{font-size:12px;color:var(--muted);margin-top:4px;letter-spacing:.4px}
+.top-actions{display:flex;gap:8px}.btn{border:1px solid var(--line);background:#1a2b45;color:var(--text);padding:10px 14px;border-radius:12px;font-weight:750;transition:.15s}.btn:hover{background:#294361;transform:translateY(-1px)}.btn:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}
+.primary{background:linear-gradient(135deg,#63e6e2,#55a8ff);border:0;color:#071c2b}.primary:hover{filter:brightness(1.08);background:linear-gradient(135deg,#63e6e2,#55a8ff)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.stat{background:linear-gradient(145deg,#1a2b45,#111d30);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}.stat label{display:block;font-size:10px;letter-spacing:1.1px;color:var(--muted);font-weight:800;margin-bottom:5px}.stat strong{font-size:21px;font-variant-numeric:tabular-nums}
+.panel{background:linear-gradient(155deg,#182943F2,#101b2ef5);border:1px solid #304967;border-radius:22px;padding:clamp(13px,2.5vw,22px);box-shadow:0 18px 55px #0005}
+.levelbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.leveltitle{font-weight:800}.levelsub{font-size:12px;color:var(--muted);margin-top:4px}.level-actions{display:flex;gap:7px;flex-wrap:wrap}.level-actions .btn{padding:8px 11px;font-size:13px}
+.benchmark{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:10px 0 2px}.par-pill{border:1px solid #8c7540;background:#332b19;color:#ffe7a0;border-radius:99px;padding:7px 13px;font-size:13px;font-weight:800}.par-explain{font-size:11px;color:var(--muted)}
+#board{min-height:280px;display:flex;justify-content:center;align-items:center;align-content:center;gap:clamp(10px,2vw,20px);flex-wrap:wrap;padding:clamp(20px,4vw,36px) 4px 20px;touch-action:manipulation}
+.tube-wrap{height:clamp(166px,25vw,215px);width:clamp(47px,6.8vw,65px);position:relative;display:flex;align-items:flex-end;justify-content:center}
+.tube{height:100%;width:100%;border:3px solid #b8d5e9;border-top:0;border-radius:0 0 17px 17px;background:linear-gradient(90deg,#ffffff08,#ffffff1c 48%,#ffffff08);display:flex;flex-direction:column-reverse;align-items:center;justify-content:flex-start;padding:6px 4px 7px;gap:3px;box-shadow:inset 0 -8px 14px #0003;transition:transform .16s,border-color .16s;position:relative}
+.tube:before{content:"";position:absolute;top:-4px;left:-4px;right:-4px;height:7px;border:3px solid #c8e1f2;border-radius:7px;background:#203852}
+.tube.selected{transform:translateY(-11px);border-color:var(--cyan);box-shadow:0 0 0 3px #63e6e233,0 8px 22px #22d3ee22}
+.ball{width:100%;height:calc((100% - 12px)/4);max-height:42px;border-radius:50%;box-shadow:inset -5px -6px 9px #0003,inset 4px 4px 7px #ffffff55,0 2px 4px #0003;animation:drop .18s ease-out both}
+@keyframes drop{from{transform:translateY(-10px);opacity:.5}to{transform:translateY(0);opacity:1}}
+.hint{text-align:center;color:#c2d2e6;font-size:13px;min-height:19px;margin-top:2px}.footerline{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#8197b4;font-size:11px;margin-top:12px}
+.progress{height:6px;border-radius:99px;background:#0a1423;overflow:hidden;margin-top:12px}.progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,#63e6e2,#ffd166);transition:width .2s}
+.overlay,.screen{position:fixed;inset:0;z-index:30;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:18px;background:#050b15d9;backdrop-filter:blur(7px)}
+.overlay>*,.screen>*{margin:auto}
+.dialog,.startcard,.levelcard{width:min(440px,100%);border:1px solid #3b587a;border-radius:24px;padding:26px;background:linear-gradient(155deg,#203957,#111d30);box-shadow:0 25px 80px #0009;text-align:center}
+.emoji{font-size:46px;margin-bottom:8px}.dialog h2,.startcard h2,.levelcard h2{margin:0 0 8px;font-size:27px}.dialog p,.startcard p,.levelcard p{color:#b4c6dc;line-height:1.55;margin:8px 0 20px}
+.dialog-actions{display:flex;gap:9px;justify-content:center;flex-wrap:wrap}.dialog-actions .btn{flex:1;min-width:120px}
+.rating{display:flex;justify-content:center;gap:7px;font-size:32px;margin:8px 0}.star{color:#52647a}.star.on{color:var(--gold);text-shadow:0 0 15px #ffd16655}
+.resultline{background:#0c1727;border:1px solid #344b68;border-radius:14px;padding:12px;margin:12px 0 18px;font-size:14px;line-height:1.7}.resultline strong{color:var(--gold)}
+.startcard{width:min(460px,100%);padding:clamp(24px,6vw,42px)}.startlogo{width:78px;height:78px;margin:0 auto 17px;border-radius:25px;background:linear-gradient(145deg,#63e6e2,#4c8dff);display:grid;place-items:center;color:#092033;font-size:43px;font-weight:900}
+.startcard .eyebrow{font-size:11px;letter-spacing:2px;color:#8fe9e4;font-weight:900;margin-bottom:8px}.startbuttons{display:grid;gap:10px}.startbuttons .btn{padding:14px;font-size:15px}
+.levelgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:18px 0;max-height:55vh;overflow:auto;padding:2px}.leveltile{padding:12px 4px;border:1px solid #38516e;border-radius:11px;background:#172942;color:#f5f8ff;font-weight:800}.leveltile small{display:block;font-size:9px;color:#9fb1ca;margin-top:4px}.leveltile.current{border-color:var(--cyan);background:#17414a}.leveltile:disabled{opacity:.3;cursor:not-allowed}
+#loading{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:#0b1220}.loadbox{width:min(330px,85vw);text-align:center}.loadname{font-size:22px;font-weight:900;margin-bottom:17px}.loadtrack{height:8px;border-radius:99px;background:#1c2b40;overflow:hidden}.loadfill{height:100%;width:0;background:linear-gradient(90deg,#63e6e2,#4c8dff);transition:width .15s}.loadtext{font-size:12px;color:#9fb1ca;margin-top:10px}
+@media(max-width:520px){.stats{grid-template-columns:repeat(4,1fr)}.stat{padding:8px 4px}.stat strong{font-size:17px}.stat label{font-size:9px}.levelgrid{grid-template-columns:repeat(5,1fr)}#board{min-height:245px}.tube-wrap{height:170px;width:47px}}
+
+/* V2 polish */
+.stats{grid-template-columns:repeat(5,1fr)}
+.stat.highlight{border-color:#8c7540;background:linear-gradient(145deg,#382f1d,#1b2637)}
+.stat.highlight strong{color:#ffe29a}
+.resultline{position:relative;overflow:hidden}
+.resultline .result-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0}
+.resultline .result-cell{background:#14243a;border:1px solid #304967;border-radius:11px;padding:9px 5px}
+.resultline .result-cell small{display:block;color:#9fb1ca;font-size:10px;letter-spacing:.7px;margin-bottom:4px}
+.resultline .result-cell b{font-size:18px;color:#f5f8ff}
+.resultline .delta{font-weight:800;color:#ffe29a;margin-top:7px}
+.resultline .record-note{font-size:11px;color:#8ce99a;margin-top:5px}
+.resultline.perfect{border-color:#a78bfa;box-shadow:0 0 0 1px #a78bfa33,0 0 28px #8b5cf633}
+.resultline.perfect:after{content:"✦  ✧  ✦";position:absolute;top:7px;right:12px;color:#ffe29a;letter-spacing:7px;animation:twinkle 1.4s ease-in-out infinite}
+@keyframes twinkle{50%{opacity:.25;transform:translateY(-3px)}}
+.star-total{display:flex;justify-content:center;align-items:center;gap:7px;margin:0 0 12px;padding:10px 14px;background:#322a19;border:1px solid #7b683b;border-radius:13px;color:#ffe29a;font-weight:900}
+.leveltile .tile-stars{color:#ffd166;letter-spacing:-1px;font-size:11px}
+.leveltile .tile-best{color:#9fb1ca}
+.progress-wrap{margin-top:10px}
+.progress-caption{display:flex;justify-content:space-between;gap:8px;color:#9fb1ca;font-size:11px;margin-bottom:5px}
+#progressFill{transition:width .35s ease}
+@media(max-width:520px){.stats{grid-template-columns:repeat(5,1fr)}.stat{padding:8px 2px}.stat strong{font-size:15px}.stat label{font-size:8px}.resultline .result-cell b{font-size:15px}}
+
+/* Fit short frames (GamePix 640x480 and small phones) */
+@media (max-height:720px){
+ body{padding:10px;align-items:center;align-items:safe center}
+ .app{gap:9px}
+ h1{font-size:24px}
+ .brandmark{width:38px;height:38px;font-size:21px;border-radius:12px}
+ .tagline{font-size:11px;margin-top:2px}
+ .stats{gap:7px}
+ .stat{padding:7px 4px}
+ .stat strong{font-size:17px}
+ .stat label{font-size:9px;margin-bottom:3px}
+ .panel{padding:10px 12px;border-radius:16px}
+ .levelbar{margin-bottom:7px}
+ .benchmark{margin:6px 0 0}
+ #board{min-height:0;padding:12px 4px 8px;gap:clamp(7px,1.6vw,14px)}
+ .tube-wrap{height:clamp(140px,27vh,190px);width:clamp(42px,6.2vw,56px)}
+ #board.wide .tube-wrap{height:clamp(112px,20vh,150px);width:clamp(38px,5.4vw,50px)}
+ .hint{font-size:12px;min-height:16px}
+ .progress-wrap{margin-top:7px}
+ .footerline{margin-top:7px}
+ .startcard{padding:clamp(16px,4vw,26px)}
+ .startlogo{width:58px;height:58px;font-size:32px;border-radius:19px;margin-bottom:11px}
+ .startcard h2{font-size:23px}
+ .startcard p{font-size:13px;margin:6px 0 14px}
+ .startbuttons{gap:8px}
+ .startbuttons .btn{padding:11px;font-size:14px}
+ .dialog,.levelcard{padding:18px}
+ .emoji{font-size:34px;margin-bottom:4px}
+ .dialog h2{font-size:22px}
+ .dialog p{font-size:13px;margin:6px 0 12px}
+ .rating{font-size:26px;margin:4px 0}
+ .star-total{padding:8px;margin-bottom:8px}
+ .resultline{margin:8px 0 12px;padding:9px}
+ .dialog-actions .btn{padding:10px}
+ .levelgrid{max-height:min(55vh,340px)}
+}
+@media (max-height:560px){
+ body{padding:8px;align-items:center;align-items:safe center}
+ .app{gap:7px}
+ .brandmark{width:32px;height:32px;font-size:18px;border-radius:10px}
+ h1{font-size:20px}
+ .tagline{font-size:10px;margin-top:1px}
+ .btn{padding:7px 10px;font-size:12px;border-radius:10px}
+ .stat{padding:4px 3px;border-radius:10px}
+ .stat label{font-size:8px;margin-bottom:2px}
+ .stat strong{font-size:15px}
+ .panel{padding:8px 10px;border-radius:14px}
+ .leveltitle{font-size:13px}
+ .levelsub{font-size:10px;margin-top:2px}
+ .level-actions .btn{padding:5px 8px;font-size:11px}
+ .benchmark{margin:4px 0 0}
+ .par-pill{padding:4px 10px;font-size:11px}
+ .par-explain{font-size:10px}
+ #board{min-height:0;padding:8px 4px 6px;gap:8px}
+ .tube-wrap{height:clamp(120px,32vh,170px);width:44px}
+ #board.wide .tube-wrap{height:clamp(110px,30vh,150px);width:42px}
+ .hint{font-size:11px;min-height:14px}
+ .progress-wrap{margin-top:5px}
+ .progress-caption{font-size:9px;margin-bottom:3px}
+ .progress{height:4px;margin-top:5px}
+ .footerline{font-size:9px;margin-top:5px}
+ .startcard{padding:14px}
+ .startlogo{width:42px;height:42px;font-size:24px;border-radius:14px;margin-bottom:7px}
+ .startcard .eyebrow{font-size:9px;margin-bottom:4px}
+ .startcard h2{font-size:19px}
+ .startcard p{font-size:12px;margin:4px 0 10px;line-height:1.4}
+ .startbuttons{gap:6px}
+ .startbuttons .btn{padding:8px;font-size:13px}
+ .dialog{padding:12px;border-radius:18px}
+ .emoji{font-size:24px;margin-bottom:2px}
+ .dialog h2{font-size:18px}
+ .dialog p{font-size:11px;margin:4px 0 8px;line-height:1.4}
+ .rating{font-size:20px;margin:2px 0}
+ .star-total{padding:6px;font-size:12px;margin-bottom:6px}
+ .resultline{padding:8px;margin:6px 0 8px;font-size:11px}
+ .resultline .result-grid{gap:5px;margin:6px 0}
+ .resultline .result-cell{padding:5px 3px}
+ .resultline .result-cell b{font-size:14px}
+ .resultline .result-cell small{font-size:9px}
+ .resultline .delta{margin-top:3px}
+ .resultline .record-note{font-size:10px;margin-top:3px}
+ .dialog-actions .btn{padding:8px;font-size:13px}
+ .levelcard{padding:12px}
+ .levelgrid{max-height:calc(100vh - 170px);gap:5px;margin:8px 0}
+ .leveltile{padding:7px 3px;font-size:12px}
+}
+
+</style>
+</head>
+<body>
+<div id="loading"><div class="loadbox"><div class="loadname">PAR SORT</div><div class="loadtrack"><div class="loadfill" id="loadfill"></div></div><div class="loadtext" id="loadtext">Preparing 60 challenges…</div></div></div>
+<div class="screen" id="startScreen"><div class="startcard">
+ <div class="startlogo">P</div><div class="eyebrow">THE EFFICIENCY CHALLENGE</div><h2>PAR SORT</h2>
+ <p>Sorting is only half the challenge.<br><b>Can you solve each puzzle in the fewest moves?</b></p>
+ <div class="startbuttons"><button class="btn primary" id="startBtn">PLAY</button><button class="btn" id="levelsBtn">CHOOSE LEVEL</button><button class="btn" id="rulesBtn">HOW TO PLAY</button><button class="btn" id="soundBtn">🔊 SOUND ON</button></div>
+ <p style="font-size:11px;margin:18px 0 0">60 levels · No move limits · One perfect target</p>
+</div></div>
+<div class="app" id="app" style="visibility:hidden">
+ <div class="topbar"><div class="brand"><div class="brandmark">P</div><div><h1>PAR SORT</h1><div class="tagline">THE EFFICIENCY CHALLENGE</div></div></div><div class="top-actions"><button class="btn" id="menuBtn">☰ Menu</button></div></div>
+ <div class="stats">
+  <div class="stat"><label>LEVEL</label><strong id="levelStat">1 / 60</strong></div>
+  <div class="stat"><label>MOVES</label><strong id="movesStat">0</strong></div>
+  <div class="stat"><label>PAR</label><strong id="parStat">7</strong></div>
+  <div class="stat"><label>BEST</label><strong id="bestStat">—</strong></div>
+  <div class="stat highlight"><label>TOTAL ★</label><strong id="totalStarsStat">0 / 180</strong></div>
+ </div>
+ <section class="panel">
+  <div class="levelbar"><div><div class="leveltitle" id="levelTitle">Challenge 01</div><div class="levelsub" id="levelSub">Match every color. Then beat the benchmark.</div></div>
+   <div class="level-actions"><button class="btn" id="undoBtn" disabled>↶ Undo</button><button class="btn" id="restartBtn">↻ Restart</button></div>
+  </div>
+  <div class="benchmark"><span class="par-pill" id="parPill">TARGET: 7 MOVES</span><span class="par-explain">Par is the verified minimum. No move limit.</span></div>
+  <div id="board" aria-label="Color sorting puzzle board"></div>
+  <div class="hint" id="hint">Tap a tube, then tap a valid destination.</div>
+  <div class="progress-wrap">
+   <div class="progress-caption"><span>LEVELS UNLOCKED</span><span id="progressText">1 / 60</span></div>
+   <div class="progress"><span id="progressFill"></span></div>
+  </div>
+  <div class="footerline"><span id="starProgressText">0 stars earned · 180 possible</span><span>Win first. Master the Par.</span></div>
+ </section>
+</div>
+<div class="overlay" id="dialogOverlay"><div class="dialog"><div class="emoji" id="dialogEmoji">🏆</div><h2 id="dialogTitle">Challenge Complete!</h2><div class="rating" id="rating"></div><p id="dialogText"></p><div class="star-total" id="resultStarTotal">★ 0 / 180 TOTAL STARS</div><div class="resultline" id="resultLine"></div><div class="dialog-actions"><button class="btn" id="dialogMenu">Levels</button><button class="btn primary" id="nextBtn">Next Level →</button></div></div></div>
+<div class="overlay" id="levelsOverlay"><div class="levelcard"><h2>Choose a Challenge</h2><p>Unlocked levels are ready to play.</p><div class="levelgrid" id="levelGrid"></div><button class="btn" id="closeLevels">BACK</button></div></div>
+<div class="overlay" id="helpOverlay"><div class="dialog"><div class="emoji">🧠</div><h2>How to Play</h2><p>Tap a tube to select it, then tap another tube to pour the top group of matching balls. You can pour onto the same color or into an empty tube. Sort every color into a full tube of four matching balls.</p><p><b>THE PAR CHALLENGE:</b> Every level has a solver-verified minimum number of moves. You can use as many moves as you need to win, but your rating depends on how close you get to Par.</p><div class="dialog-actions"><button class="btn primary" id="closeHelp">GOT IT</button></div></div></div>
+<script>
+(()=>{
+const LEVELS=[{"tubes":[[0,1,0,0],[0,2,2,1],[2,1,1,2],[],[]],"colors":3,"par":7},{"tubes":[[1,1,2,2],[1,2,0,0],[2,1,0,0],[],[]],"colors":3,"par":6},{"tubes":[[0,2,2,2],[1,1,0,0],[1,2,1,0],[],[]],"colors":3,"par":6},{"tubes":[[0,0,1,0],[1,1,2,2],[2,2,1,0],[],[]],"colors":3,"par":6},{"tubes":[[0,1,0,2],[2,0,1,1],[2,2,0,1],[],[]],"colors":3,"par":8},{"tubes":[[1,2,0,2],[2,1,0,0],[2,1,0,1],[],[]],"colors":3,"par":9},{"tubes":[[0,1,1,2],[1,1,0,0],[2,2,0,2],[],[]],"colors":3,"par":7},{"tubes":[[1,0,1,1],[1,2,0,2],[2,0,0,2],[],[]],"colors":3,"par":9},{"tubes":[[1,0,1,0],[2,0,0,2],[2,2,1,1],[],[]],"colors":3,"par":8},{"tubes":[[0,1,2,2],[1,1,0,0],[2,0,1,2],[],[]],"colors":3,"par":7},{"tubes":[[0,3,2,3],[1,0,1,2],[1,0,2,2],[1,3,3,0],[],[]],"colors":4,"par":12},{"tubes":[[1,1,0,0],[1,3,3,1],[3,2,0,0],[3,2,2,2],[],[]],"colors":4,"par":8},{"tubes":[[1,0,0,1],[2,3,2,0],[3,0,3,1],[3,2,1,2],[],[]],"colors":4,"par":12},{"tubes":[[0,0,1,0],[2,3,2,2],[3,1,1,2],[3,1,3,0],[],[]],"colors":4,"par":12},{"tubes":[[0,2,3,2],[1,1,2,3],[2,1,0,1],[3,0,0,3],[],[]],"colors":4,"par":11},{"tubes":[[0,1,2,1],[0,3,2,3],[1,3,2,3],[2,0,0,1],[],[]],"colors":4,"par":13},{"tubes":[[1,0,2,1],[2,0,2,3],[2,1,3,1],[3,3,0,0],[],[]],"colors":4,"par":12},{"tubes":[[0,3,1,3],[2,1,1,0],[2,1,2,3],[2,3,0,0],[],[]],"colors":4,"par":12},{"tubes":[[0,1,0,2],[1,2,0,0],[1,2,3,3],[3,1,3,2],[],[]],"colors":4,"par":13},{"tubes":[[1,1,3,1],[1,2,0,3],[2,0,2,3],[3,0,0,2],[],[]],"colors":4,"par":12},{"tubes":[[2,0,2,0],[2,2,1,1],[3,0,1,1],[3,3,3,0],[],[]],"colors":4,"par":9},{"tubes":[[0,1,1,3],[1,0,2,2],[2,2,1,0],[3,0,3,3],[],[]],"colors":4,"par":9},{"tubes":[[0,1,1,1],[0,1,2,0],[2,3,3,3],[3,0,2,2],[],[]],"colors":4,"par":9},{"tubes":[[0,0,2,1],[1,2,3,1],[3,0,2,1],[3,2,0,3],[],[]],"colors":4,"par":13},{"tubes":[[0,2,2,3],[1,1,0,1],[3,1,2,3],[3,2,0,0],[],[]],"colors":4,"par":11},{"tubes":[[1,0,4,1],[2,0,0,3],[2,4,3,3],[2,4,4,2],[3,1,1,0],[],[]],"colors":5,"par":13},{"tubes":[[1,2,3,4],[1,3,0,0],[1,4,4,0],[2,3,2,2],[4,3,0,1],[],[]],"colors":5,"par":14},{"tubes":[[1,0,1,0],[1,0,4,3],[2,3,2,2],[2,4,4,1],[4,3,0,3],[],[]],"colors":5,"par":15},{"tubes":[[0,3,0,2],[0,4,2,2],[1,4,3,3],[2,4,1,1],[3,1,4,0],[],[]],"colors":5,"par":14},{"tubes":[[0,3,3,2],[1,1,4,2],[2,0,1,4],[3,1,3,0],[4,4,2,0],[],[]],"colors":5,"par":14},{"tubes":[[0,0,1,1],[0,0,4,1],[1,2,2,3],[4,2,2,4],[4,3,3,3],[],[]],"colors":5,"par":10},{"tubes":[[0,3,3,0],[1,2,1,2],[3,0,1,2],[3,4,2,0],[4,1,4,4],[],[]],"colors":5,"par":14},{"tubes":[[0,2,4,0],[1,0,1,3],[2,2,3,1],[2,4,3,4],[3,1,0,4],[],[]],"colors":5,"par":16},{"tubes":[[0,4,2,3],[1,2,0,1],[1,4,0,4],[3,0,1,2],[3,4,2,3],[],[]],"colors":5,"par":18},{"tubes":[[1,2,3,1],[2,1,2,1],[3,3,4,2],[4,0,0,0],[4,3,4,0],[],[]],"colors":5,"par":14},{"tubes":[[1,2,0,2],[2,1,0,4],[3,0,3,4],[3,1,4,0],[4,1,3,2],[],[]],"colors":5,"par":17},{"tubes":[[0,2,3,2],[1,3,0,0],[1,4,3,3],[4,1,4,2],[4,2,0,1],[],[]],"colors":5,"par":15},{"tubes":[[0,1,3,0],[1,3,0,0],[2,2,4,3],[3,1,1,4],[4,2,4,2],[],[]],"colors":5,"par":14},{"tubes":[[1,1,1,3],[2,1,0,2],[2,2,3,0],[4,3,3,0],[4,4,4,0],[],[]],"colors":5,"par":11},{"tubes":[[0,2,3,4],[0,3,1,4],[1,2,4,1],[3,1,2,0],[3,2,0,4],[],[]],"colors":5,"par":17},{"tubes":[[1,1,5,5],[2,1,0,2],[3,3,4,0],[3,4,2,2],[3,5,1,5],[4,4,0,0],[],[]],"colors":6,"par":15},{"tubes":[[0,2,3,3],[0,3,5,2],[1,1,0,0],[1,4,1,5],[2,4,4,5],[3,4,2,5],[],[]],"colors":6,"par":16},{"tubes":[[0,4,3,5],[1,1,5,5],[2,0,4,5],[3,0,0,1],[3,1,2,4],[4,3,2,2],[],[]],"colors":6,"par":16},{"tubes":[[0,3,1,2],[1,5,3,1],[2,4,1,0],[3,4,4,2],[5,2,5,0],[5,3,4,0],[],[]],"colors":6,"par":19},{"tubes":[[0,1,5,5],[0,4,3,0],[1,4,2,0],[2,2,4,1],[3,1,5,3],[5,4,2,3],[],[]],"colors":6,"par":19},{"tubes":[[0,4,4,0],[2,1,1,2],[3,1,1,5],[3,3,5,2],[3,4,2,0],[5,0,4,5],[],[]],"colors":6,"par":17},{"tubes":[[0,3,1,4],[0,5,2,5],[1,4,3,5],[1,5,0,1],[2,2,2,3],[3,0,4,4],[],[]],"colors":6,"par":17},{"tubes":[[0,5,1,4],[1,2,3,4],[2,5,5,0],[3,2,0,4],[3,4,2,3],[5,1,1,0],[],[]],"colors":6,"par":18},{"tubes":[[0,3,4,3],[2,0,0,5],[3,3,2,4],[4,2,1,0],[5,1,5,1],[5,4,2,1],[],[]],"colors":6,"par":17},{"tubes":[[0,2,4,1],[1,0,5,0],[1,1,2,3],[2,3,4,5],[3,5,4,2],[5,3,4,0],[],[]],"colors":6,"par":19},{"tubes":[[0,2,4,0],[1,4,3,5],[2,2,4,1],[3,3,0,0],[4,2,5,1],[5,5,1,3],[],[]],"colors":6,"par":16},{"tubes":[[1,0,4,5],[1,5,2,2],[3,3,4,0],[3,5,2,1],[4,3,0,0],[5,1,4,2],[],[]],"colors":6,"par":17},{"tubes":[[0,2,0,2],[1,1,0,0],[2,2,1,3],[4,3,1,4],[5,4,3,5],[5,4,5,3],[],[]],"colors":6,"par":17},{"tubes":[[3,5,0,1],[4,1,2,1],[4,4,2,3],[5,0,2,0],[5,2,0,3],[5,3,1,4],[],[]],"colors":6,"par":20},{"tubes":[[0,0,1,5],[0,5,2,4],[2,1,4,3],[2,4,5,2],[3,1,1,5],[3,4,0,3],[],[]],"colors":6,"par":19},{"tubes":[[0,3,5,3],[0,5,2,1],[2,4,4,0],[4,3,1,1],[5,0,3,4],[5,1,2,2],[],[]],"colors":6,"par":17},{"tubes":[[0,3,4,5],[0,4,1,1],[2,0,5,1],[3,2,4,2],[3,2,5,3],[4,0,5,1],[],[]],"colors":6,"par":19},{"tubes":[[0,5,5,3],[1,0,0,2],[1,4,0,5],[3,2,4,2],[3,4,1,3],[5,4,1,2],[],[]],"colors":6,"par":18},{"tubes":[[1,2,1,2],[3,0,5,4],[3,1,3,5],[4,0,4,0],[4,3,1,5],[5,2,0,2],[],[]],"colors":6,"par":20},{"tubes":[[0,0,2,1],[0,4,4,3],[2,0,4,2],[3,3,5,3],[5,1,1,2],[5,4,1,5],[],[]],"colors":6,"par":17}];
+const COLORS=['#ff5b62','#4d9cff','#ffc247','#42d392','#b28aff','#ff78b9'];
+const COLOR_NAMES=['Ruby','Blue','Gold','Mint','Violet','Pink'];
+const $=id=>document.getElementById(id);
+let level=1,tubes=[],initial=[],moves=0,selected=-1,history=[],locked=false,soundOn=true,audio=null,gamePaused=false,started=false,adBusy=false,gameStopped=true;
+let bests={},starRecords={},unlocked=1,completed=0;
+const clone=a=>a.map(t=>t.slice());
+const sdkReady=()=>!!(window.GamePix&&window.GamePix.lifecycle);
+function sdkLoading(n){try{if(sdkReady())window.GamePix.lifecycle.loading(n)}catch(e){}}
+async function sdkLoaded(){try{if(sdkReady())await window.GamePix.lifecycle.loaded()}catch(e){}}
+function sdkStart(){if(started)return;started=true;gameStopped=false;try{if(sdkReady())window.GamePix.lifecycle.gameStart()}catch(e){}}
+function sdkStop(){if(gameStopped)return;gameStopped=true;try{if(sdkReady()&&typeof window.GamePix.gameStop==="function")window.GamePix.gameStop()}catch(e){}}
+function pause(){gamePaused=true;try{if(audio&&audio.state==='running')audio.suspend()}catch(e){}}
+function resume(){gamePaused=false;try{if(soundOn&&audio&&audio.state==='suspended')audio.resume()}catch(e){}}
+try{if(window.GamePix&&window.GamePix.events){window.GamePix.events.on('pause',pause);window.GamePix.events.on('resume',resume)}}catch(e){}
+document.addEventListener('visibilitychange',()=>document.hidden?pause():resume());
+try{const s=JSON.parse(localStorage.getItem('par_sort_save_v2')||localStorage.getItem('par_sort_save_v1')||'{}');level=Math.max(1,Math.min(60,Number(s.level)||1));unlocked=Math.max(1,Math.min(60,Number(s.unlocked)||1));bests=s.bests||{};starRecords=s.starRecords||{};soundOn=s.soundOn!==false;completed=Object.keys(bests).length}catch(e){}
+function save(){try{localStorage.setItem('par_sort_save_v2',JSON.stringify({level,unlocked,bests,starRecords,soundOn}))}catch(e){}}
+function tone(f=440,d=.07){if(!soundOn||gamePaused)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,audio.currentTime);g.gain.exponentialRampToValueAtTime(.055,audio.currentTime+.01);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+d);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+d+.02)}catch(e){}}
+function top(t){return t.length?t[t.length-1]:null}
+function valid(i,j){return i!==j&&tubes[i].length>0&&tubes[j].length<4&&(!tubes[j].length||top(tubes[i])===top(tubes[j]))}
+function isWin(){return tubes.every(t=>!t.length||(t.length===4&&t.every(x=>x===t[0])))}
+function render(){
+ $('board').innerHTML='';$('board').classList.toggle('wide',tubes.length>6);
+ tubes.forEach((tube,i)=>{
+  const wrap=document.createElement('div');wrap.className='tube-wrap';
+  const b=document.createElement('button');b.className='tube'+(selected===i?' selected':'');b.setAttribute('aria-label','Tube '+(i+1));
+  tube.forEach(c=>{const ball=document.createElement('span');ball.className='ball';ball.style.background=COLORS[c];ball.title=COLOR_NAMES[c];b.appendChild(ball)});
+  b.addEventListener('click',()=>tap(i));wrap.appendChild(b);$('board').appendChild(wrap);
+ });
+ $('levelStat').textContent=level+' / 60';$('movesStat').textContent=moves;$('parStat').textContent=LEVELS[level-1].par;
+ $('bestStat').textContent=bests[level]===undefined?'—':bests[level];
+ const totalStars=Object.values(starRecords).reduce((sum,n)=>sum+Number(n||0),0);
+ $('totalStarsStat').textContent=totalStars+' / 180';
+ $('parPill').textContent='TARGET: '+LEVELS[level-1].par+' MOVES';
+ $('levelTitle').textContent='Challenge '+String(level).padStart(2,'0');
+ $('levelSub').textContent=LEVELS[level-1].colors+' colors · '+(LEVELS[level-1].colors+2)+' tubes';
+ $('undoBtn').disabled=!history.length||locked;
+ $('progressFill').style.width=(unlocked/60*100)+'%';
+ $('progressText').textContent=unlocked+' / 60';
+ $('starProgressText').textContent=totalStars+' stars earned · 180 possible';
+}
+function loadLevel(n){
+ level=Math.max(1,Math.min(60,n));const data=LEVELS[level-1];tubes=clone(data.tubes);initial=clone(data.tubes);moves=0;selected=-1;history=[];locked=false;
+ $('dialogOverlay').style.display='none';$('levelsOverlay').style.display='none';$('helpOverlay').style.display='none';$('app').style.visibility='visible';$('startScreen').style.display='none';render();save();
+}
+function tap(i){
+ if(locked||gamePaused||adBusy)return;
+ if(selected<0){if(tubes[i].length){selected=i;$('hint').textContent='Now choose a tube with the same color or an empty tube.';tone(520,.04);render()}else $('hint').textContent='Choose a tube containing balls.';return}
+ if(selected===i){selected=-1;$('hint').textContent='Selection cleared.';render();return}
+ if(valid(selected,i)){
+  history.push({tubes:clone(tubes),moves});const c=top(tubes[selected]);let count=0;
+  while(tubes[selected].length&&top(tubes[selected])===c&&tubes[i].length<4){tubes[i].push(tubes[selected].pop());count++}
+  moves++;selected=-1;$('hint').textContent=count>1?count+' matching balls moved.':'Nice move!';tone(620,.07);render();
+  if(isWin())win();
+ }else if(tubes[i].length){selected=i;$('hint').textContent='Tube selected. Choose a valid destination.';render()}else{$('hint').textContent='That move is not allowed.';tone(170,.05)}
+}
+function stars(used,par){if(used<=par)return 3;if(used<=par+2)return 2;return 1}
+function win(){
+ locked=true;const par=LEVELS[level-1].par;const rating=stars(moves,par);
+ const previousBest=bests[level];const previousStars=Number(starRecords[level]||0);
+ const isNewBest=previousBest===undefined||moves<previousBest;
+ if(isNewBest)bests[level]=moves;
+ starRecords[level]=Math.max(previousStars,rating);
+ unlocked=Math.max(unlocked,Math.min(60,level+1));save();render();
+ const totalStars=Object.values(starRecords).reduce((sum,n)=>sum+Number(n||0),0);
+ try{if(window.GamePix&&window.GamePix.happyMoment)window.GamePix.happyMoment('par_sort_level_complete')}catch(e){}
+ $('dialogEmoji').textContent=rating===3?'🏆':rating===2?'✨':'🎉';
+ $('dialogTitle').textContent=rating===3?'Perfect Par!':rating===2?'Great Sorting!':'Level Complete!';
+ $('rating').innerHTML=[1,2,3].map(i=>'<span class="star '+(i<=rating?'on':'')+'">★</span>').join('');
+ $('dialogText').textContent=rating===3?'Outstanding! You matched or beat the solver-verified minimum.':rating===2?'Nice work! You solved it efficiently. Can you get all three stars?':'You solved the puzzle! Try again and reduce your moves to earn more stars.';
+ const delta=moves-par;const gap=delta===0?'Exactly on Par!':delta<0?Math.abs(delta)+' moves better than Par!':delta+' move'+(delta===1?'':'s')+' over Par.';
+ const oldText=previousBest===undefined?'First recorded finish':(isNewBest?'New personal best!':'Best: '+previousBest+' moves');
+ $('resultLine').className='resultline'+(rating===3?' perfect':'');
+ $('resultLine').innerHTML='<div class="result-grid"><div class="result-cell"><small>YOUR MOVES</small><b>'+moves+'</b></div><div class="result-cell"><small>VERIFIED PAR</small><b>'+par+'</b></div><div class="result-cell"><small>LEVEL RATING</small><b>'+rating+' / 3 ★</b></div></div><div class="delta">'+gap+'</div><div class="record-note">'+oldText+' · Best rating: '+starRecords[level]+'/3 ★</div>';
+ $('resultStarTotal').textContent='★ '+totalStars+' / 180 TOTAL STARS';
+ $('nextBtn').textContent=level===60?'BACK TO LEVELS':'NEXT LEVEL →';$('dialogOverlay').style.display='flex';tone(rating===3?880:740,.14);
+}
+$('undoBtn').onclick=()=>{if(!history.length||locked)return;const s=history.pop();tubes=clone(s.tubes);moves=s.moves;selected=-1;$('hint').textContent='Last move undone.';render();tone(350,.05)};
+$('restartBtn').onclick=()=>{tubes=clone(initial);moves=0;selected=-1;history=[];locked=false;$('hint').textContent='Level restarted. Find the shortest route.';render();tone(300,.05)};
+async function runInterstitial(){
+ if(!(window.GamePix&&window.GamePix.ads&&typeof window.GamePix.ads.interstitial==='function'&&window.GamePix.lifecycle))return;
+ let done=false;
+ const ad=Promise.resolve().then(()=>window.GamePix.ads.interstitial()).catch(()=>{}).then(()=>{done=true});
+ await Promise.race([ad,new Promise(r=>setTimeout(r,5000))]);
+ if(!done&&gamePaused)await Promise.race([ad,new Promise(r=>setTimeout(r,30000))]);
+}
+$('nextBtn').onclick=async()=>{
+ if(adBusy)return;
+ if(level===60){$('dialogOverlay').style.display='none';openLevels();return}
+ adBusy=true;const nextLabel=$('nextBtn').textContent;$('nextBtn').disabled=true;$('nextBtn').textContent='AD PLAYING…';
+ try{await runInterstitial()}catch(e){}
+ $('nextBtn').textContent=nextLabel;$('nextBtn').disabled=false;adBusy=false;
+ loadLevel(level+1);tone(520,.06);
+};
+function openLevels(){
+ $('levelGrid').innerHTML='';
+ for(let i=1;i<=60;i++){const b=document.createElement('button');b.className='leveltile'+(i===level?' current':'');b.disabled=i>unlocked;const sr=Number(starRecords[i]||0);const starsText=sr?'★'.repeat(sr)+'<span style="color:#52647a">'+'★'.repeat(3-sr)+'</span>':'<span style="color:#8197b4">☆☆☆</span>';const bestText=bests[i]!==undefined?bests[i]+' moves':'PAR '+LEVELS[i-1].par;b.innerHTML=i+'<small class="tile-stars">'+starsText+'</small><small class="tile-best">'+(i>unlocked?'LOCKED':bestText)+'</small>';b.onclick=()=>loadLevel(i);$('levelGrid').appendChild(b)}
+ $('levelsOverlay').style.display='flex';
+}
+$('levelsBtn').onclick=openLevels;$('menuBtn').onclick=()=>{sdkStop();openLevels()};
+$('dialogMenu').onclick=()=>{sdkStop();$('dialogOverlay').style.display='none';openLevels()};
+$('closeLevels').onclick=()=>$('levelsOverlay').style.display='none';
+$('rulesBtn').onclick=()=>$('helpOverlay').style.display='flex';
+$('closeHelp').onclick=()=>$('helpOverlay').style.display='none';
+$('soundBtn').onclick=()=>{soundOn=!soundOn;$('soundBtn').textContent=soundOn?'🔊 SOUND ON':'🔇 SOUND OFF';save();if(!soundOn){try{if(audio)audio.suspend()}catch(e){}}else tone(500,.05)};
+$('startBtn').onclick=()=>{loadLevel(level);sdkStart();tone(540,.06)};
+$('startBtn').disabled=false;
+$('dialogOverlay').addEventListener('click',e=>{if(e.target===$('dialogOverlay')){}});
+sdkLoading(0);$('loadfill').style.width='35%';sdkLoading(35);
+$('loadtext').textContent='Preparing verified puzzle set…';
+$('loadfill').style.width='75%';sdkLoading(75);
+(async()=>{await sdkLoaded();$('loadfill').style.width='100%';sdkLoading(100);$('loading').style.display='none';$('startScreen').style.display='flex';$('soundBtn').textContent=soundOn?'🔊 SOUND ON':'🔇 SOUND OFF'})();
+})();
+</script>
+</body></html>
