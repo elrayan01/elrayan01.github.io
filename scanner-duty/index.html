@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b1520">
-<title>Scanner Duty</title>
+<title>Airport Security Duty</title>
 <!-- build: standalone -->
 <style>
   html, body {
@@ -25,7 +25,7 @@
 </head>
 <body>
 <canvas id="game"></canvas>
-<div id="rotate">Scanner Duty works best in landscape. Turn your device.</div>
+<div id="rotate">Airport Security Duty works best in landscape. Turn your device.</div>
 <!-- sdk.js -->
 <script>
 /* Scanner Duty - platform adapter.
@@ -2318,7 +2318,7 @@ var SD = (function () {
     c.strokeStyle = 'rgba(246,193,79,0.7)'; c.lineWidth = 2;
     A.rr(c, cx - badgeW / 2, topY, badgeW, badgeH, badgeH * 0.28); c.stroke();
     A.drawIcon(c, 'body', cx - badgeW * 0.36, topY + badgeH / 2, badgeH * 0.42, '#f6c14f');
-    A.txt(c, 'AIRPORT SECURITY', cx + badgeW * 0.04, topY + badgeH * 0.36, badgeH * 0.2, 'rgba(210,230,250,0.75)', 'center', 700);
+    A.txt(c, 'TERMINAL 2', cx + badgeW * 0.04, topY + badgeH * 0.36, badgeH * 0.2, 'rgba(210,230,250,0.75)', 'center', 700);
     A.txt(c, 'LANE 4', cx + badgeW * 0.04, topY + badgeH * 0.68, badgeH * 0.26, '#f6c14f', 'center', 800);
     c.restore();
 
@@ -2326,8 +2326,8 @@ var SD = (function () {
     var titleSize = Math.min(W * 0.105, H * 0.11, 84 * s);
     c.save();
     A.shadow(c, true, 18, 'rgba(0,0,0,0.55)', 0, 5);
-    A.txt(c, 'SCANNER', cx, topY + badgeH + titleSize * 1.0, titleSize, '#f7fbff', 'center', 900);
-    A.txt(c, 'DUTY', cx, topY + badgeH + titleSize * 1.92, titleSize, '#f6c14f', 'center', 900);
+    A.txt(c, 'AIRPORT', cx, topY + badgeH + titleSize * 1.0, titleSize, '#f7fbff', 'center', 900);
+    A.txt(c, 'SECURITY DUTY', cx, topY + badgeH + titleSize * 1.92, titleSize, '#f6c14f', 'center', 900);
     A.shadow(c, false);
     c.restore();
 
