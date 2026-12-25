@@ -26,6 +26,7 @@
   }
   .card {
     display: flex;
+    height: 100%;
     flex-direction: column;
     background: #151a23;
     border: 1px solid #232a36;
@@ -37,8 +38,8 @@
   }
   .card:hover, .card:focus-visible { transform: translateY(-2px); border-color: #3b4658; }
   .card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; background: #1c2230; }
-  .body { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 14px; }
-  .name { font-weight: 600; font-size: 15px; }
+  .body { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px 14px; min-height: 66px; }
+  .name { font-weight: 600; font-size: 15px; line-height: 1.3; }
   .play {
     flex: none;
     padding: 7px 14px;
