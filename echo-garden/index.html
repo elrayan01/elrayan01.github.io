@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#08131f">
-<title>Echo Garden</title>
+<title>Melody Memory</title>
 <style>
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100%;
@@ -1522,8 +1522,8 @@ function drawTitle(cx, cy, scale) {
   ctx.save();
   ctx.shadowColor = 'rgba(120,230,220,0.45)';
   ctx.shadowBlur = 26 * scale;
-  Art.text(ctx, 'ECHO', cx, cy - size * 0.52, size, '#EAFBF6', 'center', '800', true);
-  Art.text(ctx, 'GARDEN', cx, cy + size * 0.5, size, PAL.gold, 'center', '800', true);
+  Art.text(ctx, 'MELODY', cx, cy - size * 0.52, size, '#EAFBF6', 'center', '800', true);
+  Art.text(ctx, 'MEMORY', cx, cy + size * 0.5, size, PAL.gold, 'center', '800', true);
   ctx.restore();
 }
 
@@ -1551,8 +1551,8 @@ function drawMenu() {
   ctx.save();
   ctx.shadowColor = 'rgba(120,230,220,0.5)';
   ctx.shadowBlur = titleSize * 0.5;
-  Art.text(ctx, 'ECHO', cx, titleY - titleSize * 0.52, titleSize, '#EFFCF8', 'center', '800', true);
-  Art.text(ctx, 'GARDEN', cx, titleY + titleSize * 0.5, titleSize, PAL.gold, 'center', '800', true);
+  Art.text(ctx, 'MELODY', cx, titleY - titleSize * 0.52, titleSize, '#EFFCF8', 'center', '800', true);
+  Art.text(ctx, 'MEMORY', cx, titleY + titleSize * 0.5, titleSize, PAL.gold, 'center', '800', true);
   ctx.restore();
 
   Art.text(ctx, 'A memory game played by ear', cx, titleY + titleSize * 1.28,
