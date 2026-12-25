@@ -1464,7 +1464,9 @@ function drawDecor(time) {
 function drawLoading() {
   var cx = W / 2;
   var t = clamp(game.boot / 0.5, 0, 1);
-  text('TILE MATCH RUSH', cx, H * 0.42, clamp(26, Math.min(W * 0.1, H * 0.12), 58), '#ffffff', 'center', 800);
+  var _ts = clamp(26, Math.min(W * 0.1, H * 0.12), 58);
+  text('TRAY RUSH', cx, H * 0.42 - _ts * 0.55, _ts, '#ffffff', 'center', 800);
+  text('TILE MATCH', cx, H * 0.42 + _ts * 0.55, _ts, '#f6c14f', 'center', 800);
   var bw = Math.min(W * 0.6, 320), bh = 10;
   var bx = cx - bw / 2, by = H * 0.56;
   roundRect(ctx, bx, by, bw, bh, bh / 2);
@@ -1502,10 +1504,11 @@ function drawMenuScene(time) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = tg;
-  ctx.fillText('TILE MATCH RUSH', cx, titleY);
+  ctx.fillText('TRAY RUSH', cx, titleY - titleSize * 0.55);
+  ctx.fillText('TILE MATCH', cx, titleY + titleSize * 0.55);
   ctx.restore();
 
-  text('Match three. Clear the pile.', cx, titleY + titleSize * 0.82,
+  text('Match three. Clear the pile.', cx, titleY + titleSize * 1.55,
     clamp(11, titleSize * 0.3, 17), '#b9c1e2', 'center', 600);
 
   var pw = clamp(150, W * 0.44, 250);
