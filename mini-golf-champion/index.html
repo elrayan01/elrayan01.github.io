@@ -1194,11 +1194,11 @@
       var real = ctx;
       ctx = off.getContext('2d');
       ctx.scale(view.dpr, view.dpr);
-      hudButtons.length = 0;
+      var hitStart = hitAreas.length;
       paintHUD(w, hh);
       ctx = real;
       hudLayer = off; hudKey = sig;
-      hudHits = hudButtons.slice();
+      hudHits = hitAreas.splice(hitStart);
     }
     ctx.drawImage(hudLayer, 0, 0, w, hh);
     for (var i = 0; i < hudHits.length; i++) {
@@ -1721,7 +1721,7 @@
       return {
         course: game.course, hole: game.hole, state: game.state, strokes: game.strokes,
         courseStrokes: game.courseStrokes, par: hole.par, cup: hole.cup.slice(), holedAt: +(game.holedAt||0).toFixed(2), aiming: !!aiming,
-        ball: { x: game.ball.x, y: game.ball.y }, stars: save.stars, unlocked: save.unlocked
+        ball: { x: game.ball.x, y: game.ball.y }, stars: save.stars, unlocked: save.unlocked, menu: game.menu, muted: save.muted
       };
     },
     courses: function () {
