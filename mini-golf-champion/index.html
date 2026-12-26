@@ -439,7 +439,10 @@
     trail: [],
     startCard: 1,            // opacity of the title card on the first hole
     menu: false,
-    flash: 0
+    flash: 0,
+    debug: /[?&]debug=1/.test(location.search),
+    parTaps: 0,
+    parTapAt: 0
   };
 
   function buildWorld(hole) {
@@ -634,6 +637,7 @@
   }
 
   function spark(x, y, color, n) {
+    return;
     for (var i = 0; i < n; i++) {
       var a = Math.random() * TAU, sp = 40 + Math.random() * 120;
       game.particles.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.4 + Math.random() * 0.3, max: 0.7, color: color, size: 2 + Math.random() * 3 });
@@ -683,6 +687,7 @@
   }
 
   function confetti() {
+    return;
     for (var i = 0; i < 40; i++) {
       var a = -Math.PI / 2 + (Math.random() - 0.5) * 1.8;
       var sp = 160 + Math.random() * 260;
@@ -726,7 +731,8 @@
   var view = { w: 0, h: 0, dpr: 1, portrait: false, board: { x: 0, y: 0, w: 0, h: 0, s: 1 }, hudH: 56, footH: 40 };
 
   function resize() {
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var isTouch = ('ontouchstart' in window) || ((navigator.maxTouchPoints || 0) > 0);
+    var dpr = Math.min(window.devicePixelRatio || 1, isTouch ? 1 : 1.5);
     var cw = canvas.clientWidth || window.innerWidth;
     var ch = canvas.clientHeight || window.innerHeight;
     view.w = cw; view.h = ch; view.dpr = dpr;
@@ -939,6 +945,27 @@
     ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 2; ctx.stroke();
   }
 
+  var ballSpr = null;
+  function ballSprite() {
+    if (ballSpr) return ballSpr;
+    var size = 64;
+    var off = document.createElement('canvas');
+    off.width = size; off.height = size;
+    var g = off.getContext('2d');
+    var c = size / 2, r = size / 2 - 4;
+    g.beginPath(); g.ellipse(c, c + r * 0.42, r * 0.95, r * 0.55, 0, 0, TAU);
+    g.fillStyle = 'rgba(0,0,0,0.28)'; g.fill();
+    var bgr = g.createRadialGradient(c - r * 0.35, c - r * 0.4, r * 0.2, c, c, r);
+    bgr.addColorStop(0, '#ffffff');
+    bgr.addColorStop(0.7, '#eef3f7');
+    bgr.addColorStop(1, '#b9c6d2');
+    g.beginPath(); g.arc(c, c, r, 0, TAU); g.fillStyle = bgr; g.fill();
+    g.beginPath(); g.arc(c - r * 0.3, c - r * 0.3, r * 0.18, 0, TAU);
+    g.fillStyle = 'rgba(140,170,195,0.55)'; g.fill();
+    ballSpr = off;
+    return off;
+  }
+
   function drawBoard() {
     var b = view.board;
     var layer = buildStatic();
@@ -958,11 +985,13 @@
       ctx.translate(pos.x, pos.y);
       ctx.fillStyle = 'rgba(0,0,0,0.3)';
       roundRect(ctx, 3, 5, m.w, m.h, 9); ctx.fill();
-      var mg = ctx.createLinearGradient(0, 0, 0, m.h);
-      mg.addColorStop(0, course.wall);
-      mg.addColorStop(1, course.edge);
+      if (!m.grad) {
+        m.grad = ctx.createLinearGradient(0, 0, 0, m.h);
+        m.grad.addColorStop(0, course.wall);
+        m.grad.addColorStop(1, course.edge);
+      }
       roundRect(ctx, 0, 0, m.w, m.h, 9);
-      ctx.fillStyle = mg; ctx.fill();
+      ctx.fillStyle = m.grad; ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.stroke();
       ctx.restore();
     }
@@ -991,19 +1020,9 @@
     var ball = game.ball;
     var ballScale = 1;
     if (game.state === 'holed') ballScale = Math.max(0.1, 1 - Math.min(1, game.holedAt * 2.2));
-    ctx.beginPath(); ctx.ellipse(ball.x, ball.y + 5, BALL_R * 0.95, BALL_R * 0.55, 0, 0, TAU);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fill();
-    var bgr = ctx.createRadialGradient(ball.x - BALL_R * 0.35, ball.y - BALL_R * 0.4, BALL_R * 0.2, ball.x, ball.y, BALL_R);
-    bgr.addColorStop(0, '#ffffff');
-    bgr.addColorStop(0.7, '#eef3f7');
-    bgr.addColorStop(1, '#b9c6d2');
-    ctx.beginPath(); ctx.arc(ball.x, ball.y, BALL_R * ballScale, 0, TAU);
-    ctx.fillStyle = bgr; ctx.fill();
-    if (ballScale > 0.5) {
-      ctx.beginPath();
-      ctx.arc(ball.x + Math.cos(game.ballRot || 0) * BALL_R * 0.45, ball.y + Math.sin(game.ballRot || 0) * BALL_R * 0.45, BALL_R * 0.18, 0, TAU);
-      ctx.fillStyle = 'rgba(120,150,175,0.65)'; ctx.fill();
-    }
+    var spr = ballSprite();
+    var bs = (BALL_R * 2 + 10) * ballScale;
+    ctx.drawImage(spr, ball.x - bs / 2, ball.y - bs / 2, bs, bs);
 
     if (game.state === 'aim' && aiming) drawAim();
     else if (game.state === 'aim' && game.startCard < 0.5) {
@@ -1015,19 +1034,13 @@
       ctx.stroke();
     }
 
-    for (i = 0; i < game.particles.length; i++) {
-      var p = game.particles[i];
-      ctx.globalAlpha = Math.max(0, p.life / p.max);
-      ctx.fillStyle = p.color;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill();
-      ctx.globalAlpha = 1;
-    }
+
 
     ctx.restore();
   }
 
   /* ---------------- aim ---------------- */
-  var aiming = null;
+  var aiming = null, aimHitCache = -1, frameNo = 0;
 
   function aimValues() {
     var b = game.ball;
@@ -1072,7 +1085,8 @@
     var col = v.power < 0.55 ? '#8ce27a' : (v.power < 0.82 ? '#ffd54f' : '#ff7043');
     var speed = MIN_SPEED + v.power * (MAX_SPEED - MIN_SPEED);
     var len = Math.min(speed * speed / (2 * FRICTION), 1800);
-    var hit = Math.min(len, raycast(b.x, b.y, v.angle) - BALL_R * 0.2);
+    if ((frameNo & 1) === 0 || aimHitCache < 0) aimHitCache = raycast(b.x, b.y, v.angle) - BALL_R * 0.2;
+    var hit = Math.min(len, aimHitCache);
     ctx.save();
     ctx.setLineDash([9, 11]);
     ctx.lineDashOffset = -(game.time * 40) % 20;
@@ -1205,6 +1219,13 @@
       var b = hudHits[i];
       button(b.x, b.y, b.w, b.h, b.fn);
     }
+    button(10, hh * 0.5, Math.min(90, w * 0.24), hh * 0.5, function () {
+      var now = Date.now();
+      if (now - game.parTapAt > 1500) game.parTaps = 0;
+      game.parTapAt = now;
+      game.parTaps++;
+      if (game.parTaps >= 5) { game.parTaps = 0; game.debug = !game.debug; }
+    });
   }
   var hudHits = [];
 
@@ -1613,10 +1634,6 @@
     game.courseStrokes++;
     game.flash = 1;
     AudioFX.splash();
-    for (var i = 0; i < 18; i++) {
-      var a = Math.random() * TAU, sp = 60 + Math.random() * 160;
-      game.particles.push({ x: game.ball.x, y: game.ball.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 0.6, max: 0.6, color: '#9ad7ff', size: 2 + Math.random() * 3 });
-    }
     game.ball.x = game.lastPos.x;
     game.ball.y = game.lastPos.y;
     game.ball.vx = 0; game.ball.vy = 0;
@@ -1656,37 +1673,15 @@
       if (game.holedAt > 3.0) nextHole();
     }
 
-    for (var i = game.particles.length - 1; i >= 0; i--) {
-      var p = game.particles[i];
-      p.life -= dt;
-      if (p.life <= 0) { game.particles.splice(i, 1); continue; }
-      p.x += p.vx * dt; p.y += p.vy * dt;
-      p.vy += 420 * dt;
-      p.vx *= 0.985; p.vy *= 0.985;
-    }
+
   }
 
   /* ---------------- render ---------------- */
   function render() {
     hitAreas.length = 0;
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-    var bg = ctx.createLinearGradient(0, 0, 0, view.h);
-    if (view.portrait) {
-      bg.addColorStop(0, course.felt[0]);
-      bg.addColorStop(1, course.felt[1]);
-    } else {
-      bg.addColorStop(0, '#101a24');
-      bg.addColorStop(1, '#070b10');
-    }
-    ctx.fillStyle = bg;
+    ctx.fillStyle = view.portrait ? course.felt[1] : '#0d141b';
     ctx.fillRect(0, 0, view.w, view.h);
-    if (view.portrait) {
-      var vg = ctx.createRadialGradient(view.w / 2, view.h / 2, Math.min(view.w, view.h) * 0.3, view.w / 2, view.h / 2, Math.max(view.w, view.h) * 0.8);
-      vg.addColorStop(0, 'rgba(0,0,0,0)');
-      vg.addColorStop(1, 'rgba(0,0,0,0.45)');
-      ctx.fillStyle = vg;
-      ctx.fillRect(0, 0, view.w, view.h);
-    }
 
     if (!game.menu) {
       drawBoard();
@@ -1702,13 +1697,35 @@
       ctx.fillStyle = 'rgba(160,220,255,' + (game.flash * 0.22) + ')';
       ctx.fillRect(0, 0, view.w, view.h);
     }
+
+    if (game.debug) {
+      var n = frameTimes.length;
+      var sum = 0;
+      for (var k = 0; k < n; k++) sum += frameTimes[k];
+      var mean = n ? sum / n : 0;
+      var txt = mean.toFixed(1) + ' ms  ' + (mean > 0 ? Math.round(1000 / mean) : 0) + ' fps  dpr ' + view.dpr.toFixed(1) + '  ' + Math.round(view.w) + 'x' + Math.round(view.h);
+      ctx.font = '600 12px system-ui, sans-serif';
+      var tw = ctx.measureText(txt).width;
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(8, view.h - 28, tw + 16, 20);
+      ctx.fillStyle = '#9dffb0';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, 16, view.h - 18);
+    }
   }
 
-  var lastT = 0;
+  var lastT = 0, frameTimes = [];
   function frame(t) {
     if (!lastT) lastT = t;
-    var dt = Math.min(0.033, Math.max(0, (t - lastT) / 1000));
+    var raw = Math.max(0, t - lastT);
+    var dt = Math.min(0.033, raw / 1000);
     lastT = t;
+    frameNo++;
+    if (raw > 0 && raw < 500) {
+      frameTimes.push(raw);
+      if (frameTimes.length > 40) frameTimes.shift();
+    }
     update(dt);
     render();
     requestAnimationFrame(frame);
@@ -1721,7 +1738,7 @@
       return {
         course: game.course, hole: game.hole, state: game.state, strokes: game.strokes,
         courseStrokes: game.courseStrokes, par: hole.par, cup: hole.cup.slice(), holedAt: +(game.holedAt||0).toFixed(2), aiming: !!aiming,
-        ball: { x: game.ball.x, y: game.ball.y }, stars: save.stars, unlocked: save.unlocked, menu: game.menu, muted: save.muted
+        ball: { x: game.ball.x, y: game.ball.y }, stars: save.stars, unlocked: save.unlocked, menu: game.menu, muted: save.muted, debug: game.debug
       };
     },
     courses: function () {
@@ -1735,6 +1752,7 @@
     load: function (ci, hi) { loadHole(ci, hi); game.startHold = 0; game.startCard = 0; return true; },
     shoot: function (deg, power) { shoot(deg * Math.PI / 180, power); return true; },
     setStrokes: function (n) { game.courseStrokes = n; return true; },
+    bench: function (n) { n = n || 120; var t0 = performance.now(); for (var i = 0; i < n; i++) { update(0.016); render(); } return +((performance.now() - t0) / n).toFixed(2); },
     simulate: function (deg, power, ci, hi) {
       var sc = game.course, sh = game.hole, sStrokes = game.strokes;
       loadHole(ci, hi);
