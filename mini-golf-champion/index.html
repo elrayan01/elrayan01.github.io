@@ -738,24 +738,31 @@
     var areaX = pad, areaW = cw - pad * 2;
     var s, by;
     if (view.portrait) {
-      var minFoot = clamp(ch * 0.2, 150, 240);
-      s = Math.min(areaW / W, (ch - view.hudH - minFoot - pad * 2) / H);
-      by = view.hudH + pad;
-      view.footH = ch - by - H * s - pad * 2;
+      view.footH = 0;
+      var areaH3 = ch - view.hudH - pad * 2;
+      s = Math.min(areaW / H, areaH3 / W);
+      view.board.s = s;
+      view.board.w = H * s;
+      view.board.h = W * s;
+      view.board.x = areaX + (areaW - view.board.w) / 2;
+      view.board.y = view.hudH + pad + (areaH3 - view.board.h) / 2;
     } else {
       var areaH = ch - view.hudH - view.footH - pad * 2;
       s = Math.min(areaW / W, areaH / H);
-      by = view.hudH + pad + (areaH - H * s) / 2;
+      view.board.s = s;
+      view.board.w = W * s;
+      view.board.h = H * s;
+      view.board.x = areaX + (areaW - view.board.w) / 2;
+      view.board.y = view.hudH + pad + (areaH - view.board.h) / 2;
     }
-    view.board.s = s;
-    view.board.w = W * s;
-    view.board.h = H * s;
-    view.board.x = areaX + (areaW - view.board.w) / 2;
-    view.board.y = by;
   }
 
   function toBoard(px, py) {
-    return { x: (px - view.board.x) / view.board.s, y: (py - view.board.y) / view.board.s };
+    var b = view.board;
+    if (view.portrait) {
+      return { x: (b.y + b.h - py) / b.s, y: (px - b.x) / b.s };
+    }
+    return { x: (px - b.x) / b.s, y: (py - b.y) / b.s };
   }
 
   /* ---------------- drawing helpers ---------------- */
@@ -808,7 +815,12 @@
   function drawBoard() {
     var b = view.board;
     ctx.save();
-    ctx.translate(b.x, b.y);
+    if (view.portrait) {
+      ctx.translate(b.x, b.y + b.h);
+      ctx.rotate(-Math.PI / 2);
+    } else {
+      ctx.translate(b.x, b.y);
+    }
     ctx.scale(b.s, b.s);
     ctx.beginPath();
     ctx.rect(0, 0, W, H);
@@ -1220,6 +1232,7 @@
   }
 
   function drawFooter() {
+    if (view.footH < 40) return;
     var w = view.w, h = view.h;
     var y0 = h - view.footH;
     ctx.save();
@@ -1405,6 +1418,49 @@
     drawButton(x + w * 0.5 - 100, by, 200, 38, 'Play this course again', false, function () { startCourse(game.course); }, true);
   }
 
+  function drawScorecardBlock(x0, y0, w0, h0) {
+    var fs = clamp(w0 * 0.042, 11, 16);
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    roundRect(ctx, x0, y0, w0, h0, 12);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.font = uiFont(fs * 1.05, 800);
+    ctx.fillText(course.name + ' scorecard', x0 + 12, y0 + 16);
+    var rows = course.holes.length;
+    var top = y0 + 30;
+    var rowH = Math.min((h0 - 38) / rows, 22);
+    for (var i = 0; i < rows; i++) {
+      var ry = top + i * rowH + rowH / 2;
+      var st = save.stars[holeKey(game.course, i)] || 0;
+      var best = save.best[holeKey(game.course, i)] || 0;
+      var cur = (i === game.hole);
+      if (cur) {
+        ctx.fillStyle = 'rgba(255,255,255,0.09)';
+        roundRect(ctx, x0 + 6, ry - rowH * 0.46, w0 - 12, rowH * 0.92, 6);
+        ctx.fill();
+      }
+      ctx.fillStyle = cur ? '#ffffff' : 'rgba(255,255,255,0.68)';
+      ctx.font = uiFont(fs * 0.92, cur ? 800 : 600);
+      ctx.fillText('Hole ' + (i + 1), x0 + 12, ry);
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      ctx.font = uiFont(fs * 0.86, 600);
+      ctx.fillText('Par ' + course.holes[i].par, x0 + fs * 5.4, ry);
+      ctx.fillStyle = st ? '#ffd54f' : 'rgba(255,255,255,0.32)';
+      ctx.font = uiFont(fs * 0.86, 700);
+      ctx.fillText(best ? best + (best === 1 ? ' stroke' : ' strokes') : '—', x0 + fs * 9.4, ry);
+      for (var k = 0; k < 3; k++) {
+        drawStar(x0 + w0 - 16 - (2 - k) * fs * 1.1, ry, fs * 0.4, k < st ? '#ffd54f' : 'rgba(255,255,255,0.13)');
+      }
+    }
+    ctx.restore();
+  }
+
   function drawMenu() {
     if (!game.menu) return;
     ctx.save();
@@ -1412,7 +1468,8 @@
     ctx.fillRect(0, 0, view.w, view.h);
     var w = Math.min(view.w * 0.9, 420);
     var rows = COURSES.length;
-    var h = Math.min(view.h * 0.82, 160 + rows * 84);
+    var cardH = view.portrait ? 214 : 0;
+    var h = Math.min(view.h * 0.92, 126 + cardH + rows * 74 + 34);
     var x = (view.w - w) / 2, y = (view.h - h) / 2;
     card(x, y, w, h);
     ctx.textAlign = 'center';
@@ -1424,8 +1481,13 @@
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
     ctx.font = uiFont(fs * 0.6, 600);
     ctx.fillText('Pick a course', x + w / 2, y + 60);
+    var cy = y + 82;
+    if (view.portrait) {
+      drawScorecardBlock(x + 14, cy, w - 28, cardH - 12);
+      cy += cardH;
+    }
     for (var i = 0; i < rows; i++) {
-      var ry = y + 84 + i * 76;
+      var ry = cy + i * 74;
       var locked = i >= save.unlocked;
       var stars = 0;
       for (var k = 0; k < COURSES[i].holes.length; k++) stars += (save.stars[holeKey(i, k)] || 0);
@@ -1571,10 +1633,22 @@
     hitAreas.length = 0;
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     var bg = ctx.createLinearGradient(0, 0, 0, view.h);
-    bg.addColorStop(0, '#101a24');
-    bg.addColorStop(1, '#070b10');
+    if (view.portrait) {
+      bg.addColorStop(0, course.felt[0]);
+      bg.addColorStop(1, course.felt[1]);
+    } else {
+      bg.addColorStop(0, '#101a24');
+      bg.addColorStop(1, '#070b10');
+    }
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, view.w, view.h);
+    if (view.portrait) {
+      var vg = ctx.createRadialGradient(view.w / 2, view.h / 2, Math.min(view.w, view.h) * 0.3, view.w / 2, view.h / 2, Math.max(view.w, view.h) * 0.8);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, 'rgba(0,0,0,0.45)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, view.w, view.h);
+    }
 
     if (!game.menu) {
       drawBoard();
