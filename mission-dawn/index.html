@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>Mission Dawn — 2D Action Game</title>
+<title>Mission Dawn: Army Commando</title>
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -59,6 +59,9 @@
     flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
     font-weight: 900; font-size: 19px; letter-spacing: 1px; color: #ffd166;
     white-space: nowrap; text-shadow: 0 2px 0 rgba(0,0,0,.65);
+  }
+  @media (max-width: 1400px) {
+    .brand { font-size: 15px; letter-spacing: .4px; }
   }
   .hud {
     margin-left: auto; flex: 1 1 auto; min-width: 0;
@@ -271,6 +274,7 @@
     box-shadow: 0 22px 60px rgba(0,0,0,.6);
   }
   .kicker { color: #7ee0c3; font-weight: 800; font-size: 14px; letter-spacing: 2px; text-transform: uppercase; }
+  h1.long { font-size: clamp(26px, 6.4vh, 46px); letter-spacing: 0.5px; }
   h1 {
     margin: 2px 0 4px;
     font-size: clamp(38px, 10vh, 66px);
@@ -418,10 +422,10 @@
 </head>
 <body>
 <main id="stage">
-<canvas id="game" width="960" height="540" role="img" aria-label="Mission Dawn playfield: a soldier runs through a desert base at sunset"></canvas>
+<canvas id="game" width="960" height="540" role="img" aria-label="Mission Dawn: Army Commando playfield: a soldier runs through a desert base at sunset"></canvas>
 
 <header class="hudbar">
-  <div class="brand">MISSION DAWN</div>
+  <div class="brand">MISSION DAWN: ARMY COMMANDO</div>
   <div class="hud" aria-label="Player status">
     <span class="chip hearts" id="hudHearts" title="Hearts">♥♥♥♥</span>
     <span class="chip lvl"><span id="hudLevel">LV1</span></span>
@@ -464,7 +468,7 @@
 <section class="overlay" id="ovStart" aria-label="Start screen">
   <div class="panel">
     <div class="kicker">Rescue operation — three stages to dawn</div>
-    <h1>MISSION DAWN</h1>
+    <h1 class="long">MISSION DAWN: ARMY COMMANDO</h1>
     <p class="lead">Three stages to dawn. Break into the desert base and free the prisoner, sabotage the generator inside the base at night, then take the road and destroy the warlord's command tank. Your score carries across all three stages.</p>
     <div class="mission">
       <span>3 stages</span>
@@ -524,7 +528,7 @@
 
 <section class="overlay hidden" id="ovWin" aria-label="Mission complete">
   <div class="panel">
-    <div class="kicker">All three stages cleared</div>
+    <div class="kicker">Mission Dawn: Army Commando</div>
     <h2>MISSION COMPLETE!</h2>
     <p class="lead">The prisoner is free, the generator is scrap and the warlord's tank is burning on the road. Dawn breaks over an empty base.</p>
     <div class="stats">
