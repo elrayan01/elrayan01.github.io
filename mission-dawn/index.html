@@ -389,6 +389,7 @@
   }
   @media (max-width: 480px) {
     .chip.weapon { display: none; }
+    .chip.lvl { display: none; }
   }
   @media (max-height: 520px) {
     .panel { padding: 10px 16px 12px; }
@@ -423,6 +424,7 @@
   <div class="brand">MISSION DAWN</div>
   <div class="hud" aria-label="Player status">
     <span class="chip hearts" id="hudHearts" title="Hearts">♥♥♥♥</span>
+    <span class="chip lvl"><span id="hudLevel">LV1</span></span>
     <span class="chip"><span class="lbl">SCORE</span><span id="hudScore">000000</span></span>
     <span class="chip best"><span class="lbl">BEST</span><span id="hudBest">0</span></span>
     <span class="chip" title="Grenades"><span class="gren-dot"></span>×<span id="hudGrenades">6</span></span>
@@ -461,15 +463,16 @@
 
 <section class="overlay" id="ovStart" aria-label="Start screen">
   <div class="panel">
-    <div class="kicker">Rescue operation — desert base</div>
+    <div class="kicker">Rescue operation — three stages to dawn</div>
     <h1>MISSION DAWN</h1>
-    <p class="lead">The prisoner is tied up inside the enemy base and dawn is coming. Run, jump and shoot your way in and free him — the gate ahead stays locked until he is free — then destroy the armored command vehicle at the far end.</p>
+    <p class="lead">Three stages to dawn. Break into the desert base and free the prisoner, sabotage the generator inside the base at night, then take the road and destroy the warlord's command tank. Your score carries across all three stages.</p>
     <div class="mission">
+      <span>3 stages</span>
       <span>Rescue the prisoner <b>+1000</b></span>
       <span>Enemy down <b>+150–800</b></span>
       <span>Combo kills <b>bonus</b></span>
-      <span>Hearts drop — grab them</span>
-      <span>Checkpoint before the boss</span>
+      <span>Stage clear + speed <b>bonus</b></span>
+      <span>Checkpoint before each finale</span>
     </div>
     <div class="controls-help">
       <div><b>Keyboard:</b> A/D or arrows move, Space jump, J fire, K grenade, W aim up, S crouch and aim down.</div>
@@ -498,23 +501,38 @@
       <div class="stat"><b id="overScore">0</b><span>Score</span></div>
       <div class="stat"><b id="overBest">0</b><span>Best</span></div>
       <div class="stat"><b id="overKills">0</b><span>Enemies down</span></div>
-      <div class="stat"><b id="overRescue">NO</b><span>Prisoner freed?</span></div>
+      <div class="stat"><b id="overLevel">LV 1</b><span>Stage reached</span></div>
     </div>
     <button type="button" class="big-btn" id="retryBtn">TRY AGAIN</button>
     <button type="button" class="ghost-btn" id="restartBtn2" style="display:none">RESTART MISSION</button>
   </div>
 </section>
 
+<section class="overlay hidden" id="ovStage" aria-label="Stage complete">
+  <div class="panel">
+    <div class="kicker" id="stageKicker">Stage complete</div>
+    <h2>STAGE CLEAR!</h2>
+    <div class="stats">
+      <div class="stat"><b id="stageScore">0</b><span>Score</span></div>
+      <div class="stat"><b id="stageTime">0:00</b><span>Stage time</span></div>
+      <div class="stat"><b id="stageSpeed">+0</b><span>Clear + speed bonus</span></div>
+    </div>
+    <p class="lead" id="stageNext">NEXT LEVEL</p>
+    <button type="button" class="big-btn" id="nextBtn">NEXT STAGE</button>
+  </div>
+</section>
+
 <section class="overlay hidden" id="ovWin" aria-label="Mission complete">
   <div class="panel">
-    <div class="kicker">Stage complete</div>
+    <div class="kicker">All three stages cleared</div>
     <h2>MISSION COMPLETE!</h2>
-    <p class="lead">The prisoner is free and the command vehicle is scrap. Dawn breaks over an empty base.</p>
+    <p class="lead">The prisoner is free, the generator is scrap and the warlord's tank is burning on the road. Dawn breaks over an empty base.</p>
     <div class="stats">
       <div class="stat"><b id="winScore">0</b><span>Score</span></div>
       <div class="stat"><b id="winBest">0</b><span>Best</span></div>
       <div class="stat"><b id="winTime">0:00</b><span>Time</span></div>
-      <div class="stat"><b id="winRescue">NO</b><span>Prisoner freed?</span></div>
+      <div class="stat"><b id="winKills">0</b><span>Enemies down</span></div>
+      <div class="stat"><b id="winSpeed">+0</b><span>Clear + speed bonus</span></div>
     </div>
     <button type="button" class="big-btn" id="againBtn">PLAY AGAIN</button>
   </div>
@@ -655,8 +673,9 @@ const ctx = canvas.getContext('2d');
 
 const VIEW_H = 540;
 const GROUND = 452;
-const WORLD_W = 4350;
-const RESCUE_GATE_X = 1660; /* locked until the prisoner is free */
+let WORLD_W = 4350;
+let RESCUE_GATE_X = 1660; /* locked until the prisoner is free */
+let THEME = 'dawn';
 let VIEW_W = 960;
 let VIEW_VIS_H = 540; /* logical height actually visible in the stage */
 let VIEW_TOP = 0;     /* logical y at the top of the stage (sky cropped) */
@@ -678,7 +697,10 @@ function saveBest() {
   try { stored = Portal.saveBest(bestScore) === true; } catch (e) { stored = false; }
   if (!stored) { try { localStorage.setItem(BEST_KEY, String(bestScore)); } catch (e) { /* storage unavailable */ } }
 }
-function updateBestUI() { const el = $('startBest'); if (el) el.textContent = String(bestScore); }
+function updateBestUI() {
+  const el = $('startBest'); if (el) el.textContent = String(bestScore);
+  const hb = $('hudBest'); if (hb) hb.textContent = String(bestScore);
+}
 
 const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -795,15 +817,198 @@ function makeEnemy(type, x) {
   return Object.assign(base, { w: 152, h: 80, y: GROUND - 80, hp: 18, maxHp: 18, score: 800 });
 }
 
+
+/* ================= Levels =================
+   Every level is data: its own world width, gate (optional), checkpoint,
+   finale and content. Level 1 keeps the exact numbers of the original
+   single-level build. */
+const LEVELS = [
+  {
+    id: 1, name: 'DESERT BASE', theme: 'dawn', worldW: 4350,
+    gateX: 1660, gateLabel: 'RESCUE THE PRISONER FIRST',
+    checkpointX: 3220, arenaX: 3320, arenaGateX: 3372,
+    objectiveText: 'Objective: Rescue the prisoner →',
+    objectiveDoneText: 'Objective: Destroy the command vehicle →',
+    leftBehind: '⚠ Prisoner left behind — go back and free him! ←',
+    bossName: 'ARMORED COMMAND VEHICLE', bossDeadText: 'Boss destroyed!',
+    bossWarnText: 'WARNING: COMMAND VEHICLE!',
+    par: 90,
+    build: function () {
+      return {
+        enemies: [
+          makeEnemy('soldier', 770), makeEnemy('soldier', 1050), makeEnemy('rusher', 1330),
+          makeEnemy('soldier', 1740), makeEnemy('rusher', 1920), makeEnemy('soldier', 2060),
+          makeEnemy('vehicle', 2340),
+          makeEnemy('soldier', 2700), makeEnemy('rusher', 2900), makeEnemy('soldier', 3000),
+          makeEnemy('rusher', 3200)
+        ],
+        platforms: [
+          { x: 520, y: 368, w: 150 }, { x: 1080, y: 360, w: 175 },
+          { x: 1680, y: 372, w: 140 }, { x: 2580, y: 360, w: 175 },
+          { x: 3040, y: 372, w: 150 }
+        ],
+        barrels: [
+          { x: 830, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
+          { x: 2480, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
+          { x: 3150, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
+          { x: 3560, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false }
+        ],
+        pickups: [
+          { kind: 'hmg', x: 1152, y: 318, w: 38, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'heart', x: 2648, y: 318, w: 34, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'grenades', x: 3100, y: 330, w: 36, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'hmg', x: 3262, y: 408, w: 38, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'heart', x: 3486, y: 408, w: 34, h: 30, taken: false, bob: rand(0, 6) }
+        ],
+        prisoner: { x: 1520, y: GROUND, state: 'tied', freeT: 0, bob: 0 },
+        boss: { kind: 'tank', x: 3880, y: GROUND - 118, w: 212, h: 118, hp: 46, maxHp: 46,
+                spawnAt: [30, 15], reinforceX: 3420,
+                flash: 0, dead: false, cannonT: 1.4, mgT: 2.2, mgBurst: 0, mgShotT: 0,
+                mortarT: 3.2, moveDir: -1, smokeT: 0, cannonAngle: Math.PI }
+      };
+    }
+  }
+  ,
+  {
+    id: 2, name: 'BASE INTERIOR — NIGHT', theme: 'night', worldW: 3200,
+    gateX: 0, gateLabel: '',
+    checkpointX: 2100, arenaX: 2260, arenaGateX: 2310,
+    objectiveText: 'Objective: Sabotage the generator →',
+    objectiveDoneText: 'Objective: Sabotage the generator →',
+    leftBehind: null,
+    bossName: 'BASE GENERATOR', bossDeadText: 'Generator destroyed!',
+    bossWarnText: 'WARNING: GENERATOR CORE!',
+    par: 95, aggr: 1.15,
+    build: function () {
+      return {
+        enemies: [
+          makeEnemy('soldier', 640), makeEnemy('rusher', 800), makeEnemy('soldier', 940),
+          makeEnemy('soldier', 1180), makeEnemy('rusher', 1340), makeEnemy('soldier', 1520),
+          makeEnemy('vehicle', 1760), makeEnemy('soldier', 1980),
+          makeEnemy('soldier', 2440), makeEnemy('rusher', 2600), makeEnemy('soldier', 2700)
+        ],
+        platforms: [
+          { x: 470, y: 352, w: 150 }, { x: 1010, y: 344, w: 170 },
+          { x: 1560, y: 358, w: 140 }, { x: 2340, y: 340, w: 160 }
+        ],
+        barrels: [
+          { x: 700, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
+          { x: 1240, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
+          { x: 2280, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
+          { x: 2680, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false }
+        ],
+        pickups: [
+          { kind: 'hmg', x: 1040, y: 302, w: 38, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'heart', x: 1600, y: 316, w: 34, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'grenades', x: 2370, y: 298, w: 36, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'heart', x: 2760, y: 406, w: 34, h: 30, taken: false, bob: rand(0, 6) }
+        ],
+        prisoner: null,
+        boss: { kind: 'generator', x: 2900, y: GROUND - 150, w: 120, h: 150, hp: 44, maxHp: 44,
+                flash: 0, dead: false, cannonT: 1.6, mgT: 2.4, mgBurst: 0, mgShotT: 0,
+                mortarT: 4.0, moveDir: -1, smokeT: 0, cannonAngle: Math.PI,
+                spawnAt: [29, 15], reinforceX: 2620 }
+      };
+    }
+  }
+  ,
+  {
+    id: 3, name: 'THE ROAD TO THE BOSS', theme: 'road', worldW: 4600,
+    gateX: 0, gateLabel: '',
+    checkpointX: 3200, arenaX: 3380, arenaGateX: 3430,
+    objectiveText: 'Objective: Destroy the warlord tank →',
+    objectiveDoneText: 'Objective: Destroy the warlord tank →',
+    leftBehind: null,
+    bossName: 'WARLORD COMMAND TANK',
+    bossDeadText: 'The warlord is down!',
+    bossWarnText: "WARNING: THE WARLORD'S TANK!",
+    par: 110, aggr: 1.3,
+    build: function () {
+      return {
+        enemies: [
+          makeEnemy('soldier', 700), makeEnemy('rusher', 880), makeEnemy('vehicle', 1180),
+          makeEnemy('soldier', 1450), makeEnemy('soldier', 1620), makeEnemy('rusher', 1780),
+          makeEnemy('soldier', 1980), makeEnemy('vehicle', 2260), makeEnemy('rusher', 2420),
+          makeEnemy('soldier', 2600), makeEnemy('soldier', 2780), makeEnemy('rusher', 2930),
+          makeEnemy('soldier', 3060), makeEnemy('soldier', 3620), makeEnemy('rusher', 3720),
+          makeEnemy('soldier', 3820)
+        ],
+        platforms: [
+          { x: 620, y: 356, w: 150 }, { x: 1300, y: 348, w: 170 },
+          { x: 2100, y: 360, w: 160 }, { x: 2900, y: 344, w: 150 }
+        ],
+        barrels: [
+          { x: 900, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
+          { x: 1700, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
+          { x: 2400, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
+          { x: 3320, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false }
+        ],
+        pickups: [
+          { kind: 'hmg', x: 1330, y: 306, w: 38, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'heart', x: 2150, y: 316, w: 34, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'grenades', x: 2930, y: 300, w: 36, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'hmg', x: 3300, y: 404, w: 38, h: 30, taken: false, bob: rand(0, 6) },
+          { kind: 'heart', x: 3560, y: 404, w: 34, h: 30, taken: false, bob: rand(0, 6) }
+        ],
+        prisoner: null,
+        boss: { kind: 'tank', x: 4180, y: GROUND - 118, w: 212, h: 118, hp: 62, maxHp: 62,
+                spawnAt: [40, 20], spd: 1.25, alwaysMortar: true, reinforceX: 3720,
+                flash: 0, dead: false, cannonT: 1.3, mgT: 2.0, mgBurst: 0, mgShotT: 0,
+                mortarT: 3.0, moveDir: -1, smokeT: 0, cannonAngle: Math.PI }
+      };
+    }
+  }
+];
+let LEVEL = LEVELS[0];
+
+function loadLevel(n, opts) {
+  const lv = LEVELS[n];
+  LEVEL = lv;
+  G.level = n;
+  THEME = lv.theme;
+  WORLD_W = lv.worldW;
+  RESCUE_GATE_X = lv.gateX || -9999;
+  G.checkpointX = lv.checkpointX;
+  G.arenaX = lv.arenaX;
+  G.arenaGateX = lv.arenaGateX;
+  const c = lv.build();
+  enemies = c.enemies;
+  platforms = c.platforms;
+  barrels = c.barrels;
+  pickups = c.pickups;
+  prisoner = c.prisoner;
+  boss = c.boss;
+  G.bossCfg = c.boss;
+  G.rescued = !lv.gateX;      /* no gate: nothing to free before moving on */
+  G.hasGate = !!lv.gateX;
+  player.x = 230; player.y = GROUND - 64; player.vx = 0; player.vy = 0;
+  player.facing = 1; player.h = 64; player.crouch = false; player.dead = false;
+  player.hp = player.maxHp;    /* each stage starts with full hearts */
+  player.invuln = 1.0;
+  player.grenades = Math.max(player.grenades, 4);
+  G.camera = 0;
+  G.checkpoint = false;
+  G.bossActive = false; G.bossWarn = 0; G.gateClosed = false;
+  G.winTimer = 0; G.deathTimer = 0; G.bonusGiven = false;
+  G.rescueWarnT = 0; G.combo = 0; G.comboT = 0;
+  pBullets = []; eBullets = []; grenades = []; particles = []; floaters = []; rings = [];
+  if (prisoner) prisoner.state = 'tied';
+  $('bossBar').hidden = true;
+  const nameEl = document.querySelector('#bossBar .name');
+  if (nameEl) nameEl.textContent = lv.bossName;
+  updateBestUI();
+}
+
 function reset() {
   G = {
-    state: 'menu', time: 0, score: 0, kills: 0, rescued: false,
+    state: 'menu', level: 0, time: 0, score: 0, kills: 0, rescued: false,
     camera: 0, shake: 0, flash: 0, menuT: 0,
     bossActive: false, bossWarn: 0, gateClosed: false,
     winTimer: 0, deathTimer: 0, bonusGiven: false, endAt: -10000,
     musicT: 0, musicStep: 0, noGrenadeMsgT: 0, spawnFlags: {},
     checkpoint: false, combo: 0, comboT: 0, deaths: 0, newBest: false, bestAtStart: bestScore,
-    rescueWarnT: 0
+    rescueWarnT: 0, checkpointX: 3220, arenaX: 3320, arenaGateX: 3372,
+    hasGate: true, levelScore: 0, levelTime: 0, speedBonus: 0, stageBonus: 0
   };
   player = {
     x: 230, y: GROUND - 64, /* spawn clear of the movement pad below */ w: 34, h: 64, vx: 0, vy: 0, facing: 1,
@@ -811,42 +1016,10 @@ function reset() {
     grounded: true, coyote: 0, crouch: false, invuln: 0, flash: 0,
     fireT: 0, grenT: 0, muzzleT: 0, recoil: 0, walkPhase: 0, dead: false, dustT: 0
   };
-  enemies = [
-    makeEnemy('soldier', 770), makeEnemy('soldier', 1050), makeEnemy('rusher', 1330),
-    makeEnemy('soldier', 1740), makeEnemy('rusher', 1920), makeEnemy('soldier', 2060),
-    makeEnemy('vehicle', 2340),
-    makeEnemy('soldier', 2700), makeEnemy('rusher', 2900), makeEnemy('soldier', 3000),
-    makeEnemy('rusher', 3200)
-  ];
-  boss = {
-    x: 3880, y: GROUND - 118, w: 212, h: 118, hp: 46, maxHp: 46,
-    flash: 0, dead: false, cannonT: 1.4, mgT: 2.2, mgBurst: 0, mgShotT: 0,
-    mortarT: 3.2, moveDir: -1, smokeT: 0, cannonAngle: Math.PI
-  };
-  prisoner = { x: 1520, y: GROUND, state: 'tied', freeT: 0, bob: 0 };
-  platforms = [
-    { x: 520, y: 368, w: 150 }, { x: 1080, y: 360, w: 175 },
-    { x: 1680, y: 372, w: 140 }, { x: 2580, y: 360, w: 175 },
-    { x: 3040, y: 372, w: 150 }
-  ];
-  barrels = [
-    { x: 830, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
-    { x: 2480, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
-    { x: 3150, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false },
-    { x: 3560, y: GROUND - 44, w: 30, h: 44, hp: 2, exploded: false }
-  ];
-  pickups = [
-    { kind: 'hmg', x: 1152, y: 318, w: 38, h: 30, taken: false, bob: rand(0, 6) },
-    { kind: 'heart', x: 2648, y: 318, w: 34, h: 30, taken: false, bob: rand(0, 6) },
-    { kind: 'grenades', x: 3100, y: 330, w: 36, h: 30, taken: false, bob: rand(0, 6) },
-    { kind: 'hmg', x: 3262, y: 408, w: 38, h: 30, taken: false, bob: rand(0, 6) },
-    { kind: 'heart', x: 3486, y: 408, w: 34, h: 30, taken: false, bob: rand(0, 6) }
-  ];
-  pBullets = []; eBullets = []; grenades = []; particles = []; floaters = []; rings = [];
+  loadLevel(0);
   jumpBuffer = 0; grenadePressed = false;
   Object.keys(input).forEach(k => input[k] = false);
   document.querySelectorAll('.tbtn.on').forEach(b => b.classList.remove('on'));
-  $('bossBar').hidden = true;
   dragAxis = 0;
   resetKnob();
   $('retryBtn').textContent = 'TRY AGAIN';
@@ -866,6 +1039,7 @@ function updateHUD(force) {
   for (let i = 0; i < player.maxHp; i++) hearts += i < player.hp ? '♥' : '<span class="off">♥</span>';
   if (hudCache.hearts !== hearts) { hudCache.hearts = hearts; $('hudHearts').innerHTML = hearts; }
   setText('hudScore', String(G.score).padStart(6, '0'));
+  setText('hudLevel', 'LV' + (G.level + 1));
   setText('hudGrenades', String(player.grenades));
   setText('hudWeapon', player.weapon === 'hmg' ? 'HEAVY MG ×' + player.ammo : 'PISTOL');
   setText('hudBest', String(bestScore));
@@ -876,12 +1050,10 @@ function updateHUD(force) {
   const showObj = (G.state === 'playing' || G.state === 'paused') && !G.bossActive;
   if (obj.hidden === showObj) obj.hidden = !showObj;
   if (showObj) {
-    const leftBehind = !G.rescued && player.x > prisoner.x + 60;
+    const leftBehind = LEVEL.leftBehind && !G.rescued && prisoner && player.x > prisoner.x + 60;
     const text = leftBehind
-      ? '⚠ Prisoner left behind — go back and free him! ←'
-      : (G.rescued
-        ? 'Objective: Destroy the command vehicle →'
-        : 'Objective: Rescue the prisoner →');
+      ? LEVEL.leftBehind
+      : (G.rescued ? LEVEL.objectiveDoneText : LEVEL.objectiveText);
     if (hudCache.objective !== text) { hudCache.objective = text; obj.textContent = text; }
     if (obj.classList.contains('warn') !== leftBehind) obj.classList.toggle('warn', leftBehind);
   }
@@ -890,7 +1062,7 @@ function updateHUD(force) {
   }
 }
 function showOverlay(id) {
-  ['ovStart', 'ovPause', 'ovOver', 'ovWin'].forEach(o => $(o).classList.toggle('hidden', o !== id));
+  ['ovStart', 'ovPause', 'ovOver', 'ovWin', 'ovStage'].forEach(o => $(o).classList.toggle('hidden', o !== id));
 }
 function startGame() {
   AudioSys.ensure();
@@ -909,7 +1081,8 @@ function startWithAd() {
   } else startGame();
 }
 function resetBoss() {
-  boss.x = 3880; boss.y = GROUND - 118; boss.hp = boss.maxHp; boss.flash = 0;
+  const cfg = G.bossCfg;
+  boss.x = cfg.x; boss.y = cfg.y; boss.hp = boss.maxHp; boss.flash = 0;
   boss.dead = false; boss.cannonT = 1.7; boss.mgT = 2.6; boss.mgBurst = 0;
   boss.mortarT = 3.6; boss.moveDir = -1;
   G.bossActive = false; G.bossWarn = 0; G.gateClosed = false; G.spawnFlags = {};
@@ -927,12 +1100,12 @@ function activateCheckpoint() {
 function retryGame() {
   AudioSys.ensure();
   if (G.checkpoint && G.state === 'over') {
-    player.x = 3220; player.y = GROUND - 64; player.vx = 0; player.vy = 0;
+    player.x = G.checkpointX; player.y = GROUND - 64; player.vx = 0; player.vy = 0;
     player.hp = player.maxHp; player.h = 64; player.crouch = false;
     player.dead = false; player.invuln = 1.2; player.facing = 1;
     player.grenades = Math.max(player.grenades, 4);
     if (player.weapon === 'hmg') player.ammo = Math.max(player.ammo, 100);
-    enemies = enemies.filter(e => e.x < 3050);
+    enemies = enemies.filter(e => e.x < G.checkpointX - 170);
     resetBoss();
     pBullets = []; eBullets = []; grenades = [];
     G.deathTimer = 0; G.winTimer = 0; G.combo = 0; G.comboT = 0;
@@ -964,7 +1137,7 @@ function gameOver() {
   $('objective').hidden = true;
   $('overScore').textContent = G.score;
   $('overKills').textContent = G.kills;
-  $('overRescue').textContent = G.rescued ? 'YES ✓' : 'NO';
+  $('overLevel').textContent = 'LV ' + (G.level + 1);
   G.deaths++;
   saveBest();
   $('overBest').textContent = bestScore;
@@ -977,27 +1150,57 @@ function gameOver() {
   AudioSys.sfx('lose');
   if (!G.newBest) Portal.sadMoment();
 }
-function winGame() {
+function levelClear() {
+  const lv = LEVEL;
   if (!G.bonusGiven) {
     G.bonusGiven = true;
-    /* through addScore so the win bonus counts toward the saved best */
-    addScore(player.hp * 500 + player.grenades * 50);
+    /* through addScore so every bonus counts toward the saved best */
+    G.stageBonus = 500 + 250 * G.level;
+    G.speedBonus = Math.max(0, Math.round((lv.par - G.levelTime) * 15));
+    addScore(G.stageBonus + G.speedBonus + player.hp * 500 + player.grenades * 50);
   }
-  G.state = 'complete';
   Portal.gameplayStop();
   Portal.gameStop();
   Portal.happyMoment();
   G.endAt = performance.now();
   $('bossBar').hidden = true;
   $('objective').hidden = true;
-  $('winScore').textContent = G.score;
-  $('winTime').textContent = fmtTime(G.time);
-  $('winRescue').textContent = G.rescued ? 'YES ✓' : 'NO';
   saveBest();
+  if (G.level < LEVELS.length - 1) {
+    G.state = 'stage';
+    $('stageKicker').textContent = 'Stage ' + (G.level + 1) + ' complete — ' + lv.name;
+    $('stageScore').textContent = G.score;
+    $('stageTime').textContent = fmtTime(G.levelTime);
+    $('stageSpeed').textContent = '+' + (G.stageBonus + G.speedBonus);
+    $('stageNext').textContent = 'NEXT: ' + LEVELS[G.level + 1].name;
+    showOverlay('ovStage');
+    AudioSys.sfx('win');
+    updateHUD(true);
+    return;
+  }
+  finishRun();
+}
+function finishRun() {
+  G.state = 'complete';
+  $('winScore').textContent = G.score;
   $('winBest').textContent = bestScore;
+  $('winTime').textContent = fmtTime(G.time);
+  $('winKills').textContent = G.kills;
+  $('winSpeed').textContent = '+' + (G.stageBonus + G.speedBonus);
   showOverlay('ovWin');
   updateHUD(true);
   AudioSys.sfx('win');
+}
+function nextLevel() {
+  if (G.state !== 'stage') return;
+  AudioSys.ensure();
+  G.state = 'playing';
+  loadLevel(G.level + 1);
+  G.endAt = performance.now();
+  lastNow = performance.now();  /* the new stage starts now, never from a stale gap */
+  Portal.gameplayStart();
+  showOverlay(null);
+  updateHUD(true);
 }
 
 /* ================= Effects ================= */
@@ -1071,15 +1274,15 @@ function damageBoss(dmg, hx, hy) {
   boss.hp -= dmg;
   boss.flash = 0.09;
   burst(hx, hy, 5, ['#ffe08a', '#fb8500', '#cbd5e1'], 210, 4, 500, 0.35);
-  if (boss.hp <= 30 && !G.spawnFlags.s1) {
+  if (boss.hp <= boss.spawnAt[0] && !G.spawnFlags.s1) {
     G.spawnFlags.s1 = true;
-    const e = makeEnemy('soldier', 3420); e.active = true; enemies.push(e);
-    floater(3460, GROUND - 110, 'Reinforcements!', '#f87171', 22);
+    const e = makeEnemy('soldier', boss.reinforceX); e.active = true; enemies.push(e);
+    floater(boss.reinforceX + 40, GROUND - 110, 'Reinforcements!', '#f87171', 22);
   }
-  if (boss.hp <= 15 && !G.spawnFlags.s2) {
+  if (boss.hp <= boss.spawnAt[1] && !G.spawnFlags.s2) {
     G.spawnFlags.s2 = true;
-    const e = makeEnemy('rusher', 3420); e.active = true; enemies.push(e);
-    floater(3460, GROUND - 110, 'Reinforcements!', '#f87171', 22);
+    const e = makeEnemy('rusher', boss.reinforceX); e.active = true; enemies.push(e);
+    floater(boss.reinforceX + 40, GROUND - 110, 'Reinforcements!', '#f87171', 22);
   }
   if (boss.hp <= 0) {
     boss.dead = true;
@@ -1091,7 +1294,7 @@ function damageBoss(dmg, hx, hy) {
     G.shake = Math.max(G.shake, 16);
     G.winTimer = 1.7;
     player.invuln = Math.max(player.invuln, 2.2);
-    floater(boss.x + boss.w / 2, boss.y - 58, 'Boss destroyed!', '#7ee0c3', 26);
+    floater(boss.x + boss.w / 2, boss.y - 58, LEVEL.bossDeadText || 'Boss destroyed!', '#7ee0c3', 26);
   }
   updateHUD();
 }
@@ -1284,7 +1487,7 @@ function updatePlayer(dt) {
 
   /* world bounds + boss gate */
   p.x = clamp(p.x, 24, WORLD_W - 70);
-  if (G.gateClosed && p.x < 3372) p.x = 3372;
+  if (G.gateClosed && p.x < G.arenaGateX) p.x = G.arenaGateX;
   /* rescue gate: no way forward until the prisoner is free (only blocks
      crossing from the left, so a checkpoint retry can never get stuck) */
   if (!G.rescued && prevX + p.w <= RESCUE_GATE_X + 4 && p.x + p.w > RESCUE_GATE_X) {
@@ -1343,6 +1546,7 @@ function updatePlayer(dt) {
 }
 
 function updateEnemies(dt) {
+  const AGG = LEVEL.aggr || 1;
   const pcx = player.x + player.w / 2;
   enemies.forEach(e => {
     e.flash = Math.max(0, e.flash - dt);
@@ -1356,8 +1560,8 @@ function updateEnemies(dt) {
 
     if (e.type === 'soldier') {
       let mv = 0;
-      if (adx > 310) mv = e.facing * 64;
-      else if (adx < 118) mv = -e.facing * 42;
+      if (adx > 310) mv = e.facing * 64 * AGG;
+      else if (adx < 118) mv = -e.facing * 42 * AGG;
       e.x += mv * dt;
       if (mv !== 0) e.walkPhase += dt * 7;
       e.shootT -= dt;
@@ -1365,12 +1569,12 @@ function updateEnemies(dt) {
         e.aimT -= dt;
         if (e.aimT <= 0 && adx < 520) enemyFire(e, 322, 0.055);
       } else if (e.shootT <= 0 && adx > 105 && adx < 480 && Math.abs(player.y - e.y) < 150) {
-        e.aimT = 0.38;
-        e.shootT = rand(2.0, 3.0);
+        e.aimT = 0.38 / AGG;
+        e.shootT = rand(2.0, 3.0) / AGG;
       }
     } else if (e.type === 'rusher') {
       if (adx > 30) {
-        e.x += e.facing * 146 * dt;
+        e.x += e.facing * 146 * AGG * dt;
         e.walkPhase += dt * 13;
       }
     } else if (e.type === 'vehicle') {
@@ -1395,16 +1599,127 @@ function updateEnemies(dt) {
   enemies = enemies.filter(e => !(e.hp <= 0 && e.deadT > 0.75));
 }
 
-function updateBoss(dt) {
+function updateGenerator(dt) {
   if (!G.bossActive || boss.dead || player.dead) return;
   boss.flash = Math.max(0, boss.flash - dt);
-  const phase2 = boss.hp <= 23;
+  const phase2 = boss.hp <= boss.maxHp * 0.5;
+  const pcx = player.x + player.w / 2, pcy = player.y + player.h * 0.45;
+  const gx = boss.x + 6, gy = boss.y + 46;
+  boss.cannonAngle = Math.atan2(pcy - gy, pcx - gx);
+
+  /* pressure bursts from the vent pipe */
+  boss.cannonT -= dt;
+  if (boss.cannonT <= 0) {
+    boss.cannonT = phase2 ? rand(2.1, 2.6) : rand(2.9, 3.5);
+    const a = boss.cannonAngle;
+    eBullets.push({
+      x: gx, y: gy, vx: Math.cos(a) * 386, vy: Math.sin(a) * 386 - 30,
+      r: 9, grav: 270, explosive: true, life: 3, kind: 'shell'
+    });
+    burst(gx, gy, 10, ['#ffd166', '#fb8500', 'rgba(120,105,110,0.7)'], 200, 7, -60, 0.5);
+    G.shake = Math.max(G.shake, 3.5);
+    AudioSys.sfx('cannon');
+  }
+
+  /* arcs from the coil housing */
+  boss.mgT -= dt;
+  if (boss.mgT <= 0) {
+    boss.mgT = phase2 ? rand(2.4, 2.9) : rand(3.2, 3.8);
+    boss.mgBurst = 3; boss.mgShotT = 0;
+  }
+  if (boss.mgBurst > 0) {
+    boss.mgShotT -= dt;
+    if (boss.mgShotT <= 0) {
+      boss.mgShotT = 0.16;
+      boss.mgBurst--;
+      const sx = boss.x + boss.w / 2, sy = boss.y + 26;
+      const a = Math.atan2(pcy - sy, pcx - sx) + rand(-0.05, 0.05);
+      eBullets.push({
+        x: sx, y: sy, vx: Math.cos(a) * 350, vy: Math.sin(a) * 350,
+        r: 4, grav: 0, explosive: false, life: 2.6, kind: 'bullet'
+      });
+      AudioSys.sfx('enemyShoot');
+    }
+  }
+
+  /* sparks and smoke as it takes damage */
+  boss.smokeT -= dt;
+  if (boss.hp < boss.maxHp && boss.smokeT <= 0) {
+    boss.smokeT = boss.hp < boss.maxHp * 0.4 ? 0.06 : 0.15;
+    particles.push({
+      x: boss.x + rand(16, boss.w - 16), y: boss.y + rand(4, 30),
+      vx: rand(-16, 16), vy: rand(-95, -55),
+      life: 0, maxLife: rand(0.7, 1.3), size: rand(6, 12),
+      color: Math.random() < 0.35 ? 'rgba(126,224,195,0.7)' : 'rgba(70,58,64,0.6)',
+      grav: -120
+    });
+  }
+}
+
+function drawGenerator(t) {
+  const b = boss, cx = b.x + b.w / 2;
+  const dead = b.dead;
+  shadow(cx, GROUND + 6, b.w * 0.6);
+  /* plinth */
+  ctx.fillStyle = '#1c2230';
+  rr(b.x - 10, GROUND - 22, b.w + 20, 22, 5); ctx.fill();
+  /* main housing */
+  const body = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0);
+  body.addColorStop(0, dead ? '#2b2f36' : '#39424f');
+  body.addColorStop(0.45, dead ? '#33383f' : '#4a5566');
+  body.addColorStop(1, dead ? '#24282e' : '#2f3742');
+  ctx.fillStyle = body;
+  rr(b.x, b.y + 18, b.w, b.h - 30, 10); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.1)';
+  ctx.fillRect(b.x + 8, b.y + 24, b.w - 16, 5);
+  /* coil rings */
+  for (let i = 0; i < 4; i++) {
+    const y = b.y + 44 + i * 26;
+    ctx.fillStyle = dead ? '#3a3f47' : '#232a36';
+    rr(b.x + 6, y, b.w - 12, 12, 5); ctx.fill();
+    if (!dead) {
+      const pulse = 0.45 + Math.sin(t * 6 + i) * 0.3;
+      ctx.fillStyle = 'rgba(126,224,195,' + pulse + ')';
+      ctx.fillRect(b.x + 12, y + 4, b.w - 24, 4);
+    }
+  }
+  /* vent pipe the shells come out of */
+  ctx.fillStyle = dead ? '#3a3f47' : '#20262f';
+  ctx.fillRect(b.x - 26, b.y + 36, 34, 18);
+  ctx.fillStyle = '#0f1319';
+  ctx.fillRect(b.x - 32, b.y + 38, 10, 14);
+  /* cables to the floor */
+  ctx.strokeStyle = '#151a22'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(b.x + 8, GROUND - 30); ctx.quadraticCurveTo(b.x - 34, GROUND - 12, b.x - 58, GROUND - 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(b.x + b.w - 8, GROUND - 30); ctx.quadraticCurveTo(b.x + b.w + 34, GROUND - 12, b.x + b.w + 58, GROUND - 6); ctx.stroke();
+  /* warning plate */
+  ctx.fillStyle = dead ? '#4a4a4a' : '#e2b33c';
+  ctx.beginPath();
+  ctx.moveTo(b.x + b.w / 2, b.y + 4); ctx.lineTo(b.x + b.w / 2 + 20, b.y + 30);
+  ctx.lineTo(b.x + b.w / 2 - 20, b.y + 30); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#20180a';
+  ctx.font = '900 24px ' + FONT;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('!', b.x + b.w / 2, b.y + 22);
+  if (b.flash > 0 && !dead) {
+    ctx.globalAlpha = Math.min(0.22, b.flash * 3);
+    ctx.fillStyle = '#fff';
+    rr(b.x - 12, b.y - 4, b.w + 24, b.h + 12, 12); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function updateBoss(dt) {
+  if (boss.kind === 'generator') return updateGenerator(dt);
+  if (!G.bossActive || boss.dead || player.dead) return;
+  boss.flash = Math.max(0, boss.flash - dt);
+  const phase2 = boss.hp <= boss.maxHp * 0.5;
   const pcx = player.x + player.w / 2, pcy = player.y + player.h * 0.45;
   const muzzleX = boss.x + 16, muzzleY = boss.y + 34;
   boss.cannonAngle = Math.atan2(pcy - muzzleY, pcx - muzzleX);
 
   /* slow advance / retreat inside the arena */
-  boss.x += boss.moveDir * (phase2 ? 22 : 14) * dt;
+  boss.x += boss.moveDir * (phase2 ? 22 : 14) * (boss.spd || 1) * dt;
   if (boss.x < 3760) { boss.x = 3760; boss.moveDir = 1; }
   if (boss.x > 4005) { boss.x = 4005; boss.moveDir = -1; }
 
@@ -1442,7 +1757,7 @@ function updateBoss(dt) {
   }
 
   /* mortars in phase 2 */
-  if (phase2) {
+  if (phase2 || boss.alwaysMortar) {
     boss.mortarT -= dt;
     if (boss.mortarT <= 0) {
       boss.mortarT = rand(4.8, 5.6);
@@ -1461,7 +1776,7 @@ function updateBoss(dt) {
 
   /* damage smoke */
   boss.smokeT -= dt;
-  if (boss.hp < 42 && boss.smokeT <= 0) {
+  if (boss.hp < boss.maxHp - 4 && boss.smokeT <= 0) {
     boss.smokeT = boss.hp < 20 ? 0.05 : 0.13;
     particles.push({
       x: boss.x + rand(50, 150), y: boss.y + rand(6, 30),
@@ -1585,6 +1900,7 @@ function updatePickupsAndPrisoner(dt) {
     }
   });
 
+  if (!prisoner) return;
   prisoner.bob += dt * 2.4;
   if (prisoner.state === 'tied') {
     const box = { x: prisoner.x - 34, y: GROUND - 78, w: 84, h: 78 };
@@ -1630,6 +1946,7 @@ function updateFx(dt) {
 
 function update(dt) {
   G.time += dt;
+  G.levelTime += dt;
 
   /* background groove */
   G.musicT -= dt;
@@ -1654,7 +1971,7 @@ function update(dt) {
     updatePlayer(dt);
     updateFx(dt);
     updateCamera(dt);
-    if (G.winTimer <= 0) winGame();
+    if (G.winTimer <= 0) levelClear();
     return;
   }
 
@@ -1676,11 +1993,11 @@ function update(dt) {
   }
 
   /* checkpoint before the boss arena (only after the rescue) */
-  if (!G.checkpoint && G.rescued && player.x > 3220) activateCheckpoint();
+  if (!G.checkpoint && (!LEVEL.gateX || G.rescued) && player.x > G.checkpointX) activateCheckpoint();
 
   /* boss arena trigger */
-  if (!G.bossActive && G.rescued && player.x > 3320) activateBoss();
-  if (G.bossActive && !G.gateClosed && player.x > 3372) {
+  if (!G.bossActive && (!LEVEL.gateX || G.rescued) && player.x > G.arenaX) activateBoss();
+  if (G.bossActive && !G.gateClosed && player.x > G.arenaGateX) {
     G.gateClosed = true;
     floater(player.x + 46, GROUND - 150, 'The gate is closed!', '#f87171', 22);
     AudioSys.sfx('click');
@@ -1722,6 +2039,8 @@ function shadow(cx, cy, w) {
 }
 
 function drawBackground(cam, t) {
+  if (THEME === 'night') return drawBgNight(cam, t);
+  if (THEME === 'road') return drawBgRoad(cam, t);
   const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
   sky.addColorStop(0, '#33244f');
   sky.addColorStop(0.38, '#8e4460');
@@ -1829,6 +2148,299 @@ function drawBackground(cam, t) {
   ctx.closePath(); ctx.fill();
 }
 
+
+/* ---------- Level 2: inside the base at night ---------- */
+function drawBgNight(cam, t) {
+  const g = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+  g.addColorStop(0, '#07090f'); g.addColorStop(0.55, '#121728'); g.addColorStop(1, '#1b2233');
+  ctx.fillStyle = g;
+  ctx.fillRect(-24, VIEW_TOP - 24, VIEW_W + 48, VIEW_VIS_H + 48);
+
+  /* back wall: panels, vents, pipes (slow parallax) */
+  const seg = 240, off = (cam * 0.3) % seg;
+  for (let i = -1; i < VIEW_W / seg + 2; i++) {
+    const bx = i * seg - off;
+    ctx.fillStyle = (i & 1) ? '#141a2a' : '#111624';
+    ctx.fillRect(bx, 176, seg - 6, GROUND - 176);
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fillRect(bx, 176, seg - 6, 4);
+    ctx.fillStyle = '#0b0f1a';
+    ctx.fillRect(bx + 40, 214, 92, 26);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let k = 0; k < 4; k++) ctx.fillRect(bx + 44, 218 + k * 6, 84, 2);
+    ctx.fillStyle = '#1b2334';
+    ctx.fillRect(bx, 320, seg - 6, 9);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(bx, 327, seg - 6, 3);
+    if (hash(i + 5) > 0.55) {
+      ctx.fillStyle = 'rgba(126,224,195,0.16)';
+      ctx.fillRect(bx + 150, 250, 44, 18);
+      ctx.fillStyle = 'rgba(126,224,195,0.5)';
+      ctx.fillRect(bx + 154, 254, 36, 2);
+      ctx.fillRect(bx + 154, 259, 22, 2);
+    }
+  }
+
+  /* ceiling slab and hanging lamps with light cones */
+  ctx.fillStyle = '#080b12';
+  ctx.fillRect(-24, VIEW_TOP - 24, VIEW_W + 48, 132);
+  ctx.fillStyle = 'rgba(126,180,255,0.07)';
+  ctx.fillRect(-24, VIEW_TOP + 104, VIEW_W + 48, 5);
+  const lampSeg = 430, loff = (cam * 0.55) % lampSeg;
+  for (let i = -1; i < VIEW_W / lampSeg + 2; i++) {
+    const lx = i * lampSeg - loff + 130;
+    const flick = 0.78 + Math.sin(t * 2.6 + i * 1.7) * 0.09 + (hash(i + 3) > 0.86 ? Math.sin(t * 33 + i) * 0.14 : 0);
+    ctx.fillStyle = '#0d1119';
+    ctx.fillRect(lx - 3, VIEW_TOP + 96, 6, 24);
+    ctx.fillStyle = 'rgba(255,238,190,' + (0.9 * flick) + ')';
+    rr(lx - 27, VIEW_TOP + 118, 54, 12, 4); ctx.fill();
+    const cone = ctx.createLinearGradient(0, VIEW_TOP + 130, 0, GROUND);
+    cone.addColorStop(0, 'rgba(255,234,178,' + (0.15 * flick) + ')');
+    cone.addColorStop(1, 'rgba(255,234,178,0)');
+    ctx.fillStyle = cone;
+    ctx.beginPath();
+    ctx.moveTo(lx - 27, VIEW_TOP + 130); ctx.lineTo(lx + 27, VIEW_TOP + 130);
+    ctx.lineTo(lx + 165, GROUND); ctx.lineTo(lx - 165, GROUND);
+    ctx.closePath(); ctx.fill();
+  }
+
+  /* alarm wash */
+  const aw = 0.05 + Math.sin(t * 2.1) * 0.03;
+  ctx.fillStyle = 'rgba(220,38,38,' + aw + ')';
+  ctx.fillRect(-24, VIEW_TOP - 24, VIEW_W + 48, VIEW_VIS_H + 48);
+}
+
+function drawConsole(x, y, glow) {
+  ctx.fillStyle = '#232a3a';
+  rr(x, y - 46, 76, 46, 6); ctx.fill();
+  ctx.fillStyle = '#161b27';
+  ctx.fillRect(x + 6, y - 40, 64, 26);
+  ctx.fillStyle = glow || 'rgba(126,224,195,0.75)';
+  for (let r = 0; r < 3; r++) ctx.fillRect(x + 10, y - 37 + r * 8, 24 + hash(x + r) * 30, 3);
+  ctx.fillStyle = '#3a4459';
+  ctx.fillRect(x + 6, y - 10, 64, 4);
+}
+
+function drawPropsNight(cam) {
+  /* concrete floor */
+  const gg = ctx.createLinearGradient(0, GROUND, 0, VIEW_H);
+  gg.addColorStop(0, '#2c3342'); gg.addColorStop(0.3, '#232936'); gg.addColorStop(1, '#141821');
+  ctx.fillStyle = gg;
+  ctx.fillRect(cam - 30, GROUND, VIEW_W + 60, VIEW_H - GROUND + 30);
+  ctx.fillStyle = 'rgba(126,180,255,0.12)';
+  ctx.fillRect(cam - 30, GROUND, VIEW_W + 60, 5);
+
+  /* hazard stripe at the wall base */
+  const hz = Math.floor((cam - 60) / 40) * 40;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(cam - 30, GROUND + 6, VIEW_W + 60, 12); ctx.clip();
+  for (let x = hz; x < cam + VIEW_W + 80; x += 40) {
+    ctx.fillStyle = ((x / 40) & 1) ? '#e2b33c' : '#1c1f28';
+    ctx.beginPath();
+    ctx.moveTo(x, GROUND + 6); ctx.lineTo(x + 20, GROUND + 6);
+    ctx.lineTo(x + 8, GROUND + 18); ctx.lineTo(x - 12, GROUND + 18);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+
+  /* floor tiles */
+  ctx.strokeStyle = 'rgba(255,255,255,0.055)';
+  ctx.lineWidth = 2;
+  const firstT = Math.floor((cam - 60) / 130) * 130;
+  for (let x = firstT; x < cam + VIEW_W + 130; x += 130) {
+    ctx.beginPath(); ctx.moveTo(x, GROUND + 18); ctx.lineTo(x - 30, VIEW_H); ctx.stroke();
+  }
+  [GROUND + 46, GROUND + 78].forEach(y => {
+    ctx.beginPath(); ctx.moveTo(cam - 30, y); ctx.lineTo(cam + VIEW_W + 30, y); ctx.stroke();
+  });
+
+  /* structural pillars */
+  const pSeg = 760, poff = Math.floor((cam - 200) / pSeg) * pSeg;
+  for (let x = poff; x < cam + VIEW_W + 200; x += pSeg) {
+    ctx.fillStyle = '#1a2030';
+    ctx.fillRect(x, 176, 46, GROUND - 176);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    ctx.fillRect(x, 176, 8, GROUND - 176);
+    ctx.fillStyle = '#0f1420';
+    ctx.fillRect(x - 6, 168, 58, 14);
+  }
+
+  /* consoles, crates and a supply stack */
+  drawConsole(380, GROUND, 'rgba(126,224,195,0.8)');
+  drawConsole(1460, GROUND, 'rgba(255,209,102,0.8)');
+  drawConsole(2380, GROUND, 'rgba(248,113,113,0.8)');
+  drawCrates(900, 2);
+  drawCrates(2200, 3);
+  drawCrates(2740, 2);
+  ctx.fillStyle = '#2a3244';
+  ctx.fillRect(1880, GROUND - 26, 96, 26);
+  ctx.fillStyle = '#39435a';
+  ctx.fillRect(1890, GROUND - 44, 76, 18);
+
+  /* checkpoint pad */
+  const cx = G.checkpointX + 27;
+  ctx.fillStyle = G.checkpoint ? 'rgba(34,197,94,0.22)' : 'rgba(251,191,36,0.18)';
+  ctx.fillRect(G.checkpointX - 40, GROUND - 3, 140, 8);
+  ctx.fillStyle = G.checkpoint ? '#22c55e' : '#fbbf24';
+  ctx.fillRect(G.checkpointX - 40, GROUND - 6, 140, 5);
+  ctx.fillStyle = 'rgba(12,16,26,0.85)';
+  rr(G.checkpointX - 52, GROUND - 176, 166, 34, 9); ctx.fill();
+  ctx.fillStyle = G.checkpoint ? '#7ee0c3' : '#ffd166';
+  ctx.font = '900 24px ' + FONT;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('CHECKPOINT', cx, GROUND - 159);
+
+  /* blast door into the generator room */
+  ctx.fillStyle = '#151a26';
+  ctx.fillRect(G.arenaGateX - 14, 176, 46, GROUND - 176);
+  ctx.fillStyle = '#2b3345';
+  ctx.fillRect(G.arenaGateX - 10, 186, 38, GROUND - 200);
+  const doorY = G.gateClosed ? 186 : 186;
+  ctx.fillStyle = G.gateClosed ? '#3b465c' : '#20283a';
+  ctx.fillRect(G.arenaGateX - 10, G.gateClosed ? doorY : 186, 38, G.gateClosed ? GROUND - 196 : 60);
+  if (G.gateClosed) {
+    ctx.fillStyle = 'rgba(220,38,38,0.55)';
+    for (let y = 200; y < GROUND - 20; y += 26) ctx.fillRect(G.arenaGateX - 6, y, 30, 6);
+  }
+  ctx.fillStyle = (Math.sin(performance.now() / 240) > 0 && G.bossActive) ? '#ff5d73' : '#7a2e3a';
+  ctx.beginPath(); ctx.arc(G.arenaGateX + 9, 170, 6, 0, Math.PI * 2); ctx.fill();
+
+  /* end wall */
+  ctx.fillStyle = '#1d2433';
+  ctx.fillRect(WORLD_W - 46, 176, 46, GROUND - 176);
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  for (let y = 196; y < GROUND - 10; y += 34) ctx.fillRect(WORLD_W - 46, y, 46, 4);
+}
+
+/* ---------- Level 3: the road to the boss ---------- */
+function drawBgRoad(cam, t) {
+  const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+  sky.addColorStop(0, '#1b1a36'); sky.addColorStop(0.35, '#4b3556');
+  sky.addColorStop(0.56, '#8e5060'); sky.addColorStop(0.72, '#c9755a');
+  sky.addColorStop(0.84, '#eeae74'); sky.addColorStop(1, '#f7c98d');
+  ctx.fillStyle = sky;
+  ctx.fillRect(-24, VIEW_TOP - 24, VIEW_W + 48, VIEW_VIS_H + 48);
+  ctx.fillStyle = 'rgba(255,244,214,0.8)';
+  for (let i = 0; i < 40; i++) {
+    const sx = ((hash(i) * 1400 - cam * 0.04) % (VIEW_W + 40) + VIEW_W + 40) % (VIEW_W + 40) - 20;
+    const sy = hash(i + 90) * 120;
+    ctx.globalAlpha = 0.2 + hash(i + 7) * 0.5;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+  /* moon */
+  ctx.fillStyle = '#f4ecd8';
+  ctx.beginPath(); ctx.arc(VIEW_W * 0.18 - cam * 0.02, 182, 34, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(74,51,88,0.55)';
+  ctx.beginPath(); ctx.arc(VIEW_W * 0.18 - cam * 0.02 + 14, 172, 26, 0, Math.PI * 2); ctx.fill();
+  /* distant ridge */
+  ctx.fillStyle = '#3a2c48';
+  ctx.beginPath();
+  ctx.moveTo(-24, GROUND);
+  for (let x = -24; x <= VIEW_W + 24; x += 26) {
+    const wx = x + cam * 0.2;
+    ctx.lineTo(x, 330 - Math.abs(Math.sin(wx * 0.0052)) * 70 - hash(Math.floor(wx / 110)) * 18);
+  }
+  ctx.lineTo(VIEW_W + 24, GROUND); ctx.closePath(); ctx.fill();
+  /* distant base skyline */
+  ctx.fillStyle = 'rgba(46,32,58,0.95)';
+  const skSeg = 170, skOff = (cam * 0.14) % skSeg;
+  for (let i = -1; i < VIEW_W / skSeg + 2; i++) {
+    const bx = i * skSeg - skOff;
+    const hgt = 30 + hash(i + 17) * 62;
+    ctx.fillRect(bx + 10, 400 - hgt, 46, hgt);
+    if (hash(i + 29) > 0.5) ctx.fillRect(bx + 66, 400 - hgt * 0.6, 30, hgt * 0.6);
+    if (hash(i + 41) > 0.72) ctx.fillRect(bx + 26, 400 - hgt - 22, 5, 22);
+  }
+  /* distant town lights */
+  ctx.fillStyle = 'rgba(255,214,140,0.75)';
+  for (let i = 0; i < 26; i++) {
+    const lx = ((i * 97 - cam * 0.24) % (VIEW_W + 120) + VIEW_W + 120) % (VIEW_W + 120) - 60;
+    if (hash(i + 61) > 0.45) ctx.fillRect(lx, 372 + hash(i + 3) * 24, 3, 3);
+  }
+  /* power line poles */
+  const seg = 520, off = (cam * 0.5) % seg;
+  ctx.strokeStyle = 'rgba(28,20,34,0.85)';
+  for (let i = -1; i < VIEW_W / seg + 2; i++) {
+    const px = i * seg - off + 90;
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(px, 396); ctx.lineTo(px, 250); ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(px - 26, 262); ctx.lineTo(px + 26, 262); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px - 16, 274); ctx.lineTo(px + 16, 274); ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(px - 26, 262); ctx.quadraticCurveTo(px + seg / 2, 300, px + seg - 26, 262); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(px - 16, 274); ctx.quadraticCurveTo(px + seg / 2, 310, px + seg - 16, 274); ctx.stroke();
+  }
+}
+
+function drawPropsRoad(cam) {
+  /* asphalt */
+  const gg = ctx.createLinearGradient(0, GROUND, 0, VIEW_H);
+  gg.addColorStop(0, '#3a3340'); gg.addColorStop(0.25, '#2b2632'); gg.addColorStop(1, '#1a1720');
+  ctx.fillStyle = gg;
+  ctx.fillRect(cam - 30, GROUND, VIEW_W + 60, VIEW_H - GROUND + 30);
+  ctx.fillStyle = 'rgba(232,168,106,0.35)';
+  ctx.fillRect(cam - 30, GROUND, VIEW_W + 60, 4);
+  /* center dashes */
+  ctx.fillStyle = 'rgba(240,230,200,0.75)';
+  const firstDash = Math.floor((cam - 90) / 120) * 120;
+  for (let x = firstDash; x < cam + VIEW_W + 120; x += 120) ctx.fillRect(x, GROUND + 46, 62, 6);
+  /* lane edges */
+  ctx.fillStyle = 'rgba(240,230,200,0.28)';
+  ctx.fillRect(cam - 30, GROUND + 20, VIEW_W + 60, 3);
+  /* guardrail posts behind the action */
+  const firstPost = Math.floor((cam - 60) / 150) * 150;
+  for (let x = firstPost; x < cam + VIEW_W + 90; x += 150) {
+    ctx.fillStyle = '#4a4250';
+    ctx.fillRect(x, GROUND - 62, 7, 62);
+  }
+  ctx.fillStyle = '#5b5364';
+  ctx.fillRect(cam - 30, GROUND - 58, VIEW_W + 60, 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.fillRect(cam - 30, GROUND - 58, VIEW_W + 60, 2);
+  /* road props: wrecks, crates, sandbags */
+  drawSandbags(720, 140, 2);
+  drawCrates(1240, 2);
+  drawSandbags(2480, 150, 3);
+  drawCrates(3180, 3);
+  drawSandbags(4040, 130, 3);
+
+  /* checkpoint sign */
+  ctx.fillStyle = '#4a4250';
+  ctx.fillRect(G.checkpointX + 20, GROUND - 132, 7, 132);
+  ctx.fillStyle = G.checkpoint ? '#22c55e' : '#fbbf24';
+  ctx.beginPath();
+  ctx.moveTo(G.checkpointX + 27, GROUND - 132); ctx.lineTo(G.checkpointX + 72, GROUND - 118);
+  ctx.lineTo(G.checkpointX + 27, GROUND - 104); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(12,10,16,0.82)';
+  rr(G.checkpointX - 58, GROUND - 176, 162, 34, 9); ctx.fill();
+  ctx.fillStyle = G.checkpoint ? '#7ee0c3' : '#ffd166';
+  ctx.font = '900 24px ' + FONT;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('CHECKPOINT', G.checkpointX + 23, GROUND - 159);
+
+  /* arena gate */
+  ctx.fillStyle = '#2b2430';
+  ctx.fillRect(G.arenaGateX - 12, GROUND - 168, 12, 168);
+  ctx.fillRect(G.arenaGateX + 16, GROUND - 168, 12, 168);
+  ctx.fillRect(G.arenaGateX - 18, GROUND - 180, 56, 16);
+  if (G.gateClosed) {
+    ctx.fillStyle = '#4a4250';
+    ctx.fillRect(G.arenaGateX - 4, GROUND - 164, 24, 164);
+    ctx.fillStyle = 'rgba(255,209,102,0.8)';
+    for (let y = GROUND - 150; y < GROUND; y += 30) ctx.fillRect(G.arenaGateX - 4, y, 24, 8);
+  }
+  ctx.fillStyle = (Math.sin(performance.now() / 240) > 0 && G.bossActive) ? '#ff5d73' : '#7a2e3a';
+  ctx.beginPath(); ctx.arc(G.arenaGateX + 8, GROUND - 188, 6, 0, Math.PI * 2); ctx.fill();
+
+  /* end wall */
+  ctx.fillStyle = '#332c3a';
+  ctx.fillRect(WORLD_W - 46, GROUND - 210, 46, 210);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  for (let y = GROUND - 190; y < GROUND - 10; y += 34) ctx.fillRect(WORLD_W - 46, y, 46, 4);
+}
+
 function drawTent(x, s, color) {
   ctx.fillStyle = color;
   ctx.beginPath();
@@ -1881,6 +2493,8 @@ function drawSandbags(x, w, rows) {
 }
 
 function drawGroundAndProps(cam) {
+  if (THEME === 'night') return drawPropsNight(cam);
+  if (THEME === 'road') return drawPropsRoad(cam);
   /* fence */
   ctx.strokeStyle = 'rgba(46,27,41,0.55)';
   ctx.lineWidth = 2;
@@ -2252,6 +2866,7 @@ function drawHuman(cx, feetY, o) {
 }
 
 function drawPrisoner(t) {
+  if (!prisoner) return;
   const p = prisoner;
   if (p.state === 'gone') return;
   if (p.state === 'free') {
@@ -2368,6 +2983,7 @@ function drawVehicle(e, t) {
 }
 
 function drawBoss(t) {
+  if (boss.kind === 'generator') return drawGenerator(t);
   const b = boss;
   const cx = b.x + b.w / 2;
   shadow(cx, GROUND + 6, b.w * 0.54);
@@ -2621,13 +3237,13 @@ function draw(t) {
   if (G.bossWarn > 0 && Math.floor(t * 5) % 2 === 0) {
     ctx.fillStyle = 'rgba(153,27,27,0.88)';
     const bw = Math.min(600, VIEW_W - 40);
-    rr((VIEW_W - bw) / 2, VIEW_TOP + 52, bw, 46, 10); ctx.fill();
+    rr((VIEW_W - bw) / 2, VIEW_TOP + 150, bw, 46, 10); ctx.fill();
     ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.5;
-    rr((VIEW_W - bw) / 2, VIEW_TOP + 52, bw, 46, 10); ctx.stroke();
+    rr((VIEW_W - bw) / 2, VIEW_TOP + 150, bw, 46, 10); ctx.stroke();
     ctx.fillStyle = '#fff7e8';
     ctx.font = '900 27px ' + FONT;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('WARNING: COMMAND VEHICLE!', VIEW_W / 2, VIEW_TOP + 76);
+    ctx.fillText(LEVEL.bossWarnText || 'WARNING: BOSS!', VIEW_W / 2, VIEW_TOP + 174);
   }
 
   /* damage flash + low-hp vignette */
@@ -2669,6 +3285,7 @@ const GAME_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', '
 window.addEventListener('keydown', e => {
   if (GAME_KEYS.includes(e.code)) e.preventDefault();
   if (e.code === 'Enter' || e.code === 'Space') {
+    if (!e.repeat && G.state === 'stage' && performance.now() - G.endAt > 500) { nextLevel(); return; }
     if (!e.repeat && (G.state === 'menu' || G.state === 'over' || G.state === 'complete') &&
         performance.now() - G.endAt > 700) { startWithAd(); return; }
     if (!e.repeat && G.state === 'paused' && e.code === 'Enter') { togglePause(); return; }
@@ -2746,6 +3363,8 @@ bindHold('btnDown', 'down');
 bindHold('btnShoot', 'shoot');
 bindHold('btnJump', 'jumpHeld', pressJump, releaseJump);
 bindHold('btnGrenade', 'grenade', () => { grenadePressed = true; });
+
+$('nextBtn').addEventListener('click', e => { e.currentTarget.blur(); nextLevel(); });
 
 ['startBtn', 'againBtn', 'restartBtn1', 'restartBtn2'].forEach(id => {
   $(id).addEventListener('click', e => { e.currentTarget.blur(); startWithAd(); });
@@ -2866,7 +3485,7 @@ function frame(now) {
   } else if (G.state === 'menu') {
     G.menuT += dt;
     G.camera = 45 + Math.sin(G.menuT * 0.22) * 45;
-    prisoner.bob += dt * 2.4;
+    if (prisoner) prisoner.bob += dt * 2.4;
     updateFx(dt);
   } else if (G.state === 'over' || G.state === 'complete') {
     updateFx(dt);
@@ -2886,11 +3505,14 @@ window.DawnMission = {
   snapshot() {
     return {
       state: G.state, score: G.score, kills: G.kills, time: Math.round(G.time * 10) / 10,
+      level: G.level + 1, levelName: LEVEL.name, levelTime: Math.round(G.levelTime * 10) / 10,
+      levelScore: G.score, stageBonus: G.stageBonus, speedBonus: G.speedBonus,
+      bossKind: boss.kind, bossMax: boss.maxHp, arenaX: G.arenaX, checkpointX: G.checkpointX,
       hearts: player.hp, grenades: player.grenades, weapon: player.weapon, ammo: player.ammo,
       playerX: Math.round(player.x), playerY: Math.round(player.y),
       camera: Math.round(G.camera), viewW: VIEW_W,
       enemiesAlive: enemies.filter(e => e.hp > 0).length,
-      rescued: G.rescued, prisoner: prisoner.state,
+      rescued: G.rescued, prisoner: prisoner ? prisoner.state : null,
       bossHp: boss.hp, bossActive: G.bossActive, gateClosed: G.gateClosed,
       best: bestScore, checkpoint: G.checkpoint, combo: G.combo,
       rescueGateX: RESCUE_GATE_X,
