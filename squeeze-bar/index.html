@@ -1,0 +1,2480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>Squeeze Bar: Fruit Merge</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; overflow: hidden;
+    font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    color: #17351f;
+    background:
+      radial-gradient(circle at 10% 16%, rgba(255,214,90,.50) 0 74px, transparent 75px),
+      radial-gradient(circle at 90% 10%, rgba(255,105,135,.42) 0 58px, transparent 59px),
+      radial-gradient(circle at 94% 88%, rgba(90,200,250,.36) 0 86px, transparent 87px),
+      radial-gradient(circle at 5% 94%, rgba(120,220,140,.42) 0 66px, transparent 67px),
+      linear-gradient(160deg, #0e5c46 0%, #0a7a5c 48%, #12a06f 100%);
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    user-select: none; -webkit-user-select: none;
+  }
+  button { font-family: inherit; }
+  #app {
+    height: 100%; height: 100dvh; width: 100%;
+    display: flex; flex-direction: column; gap: 8px; padding: 8px;
+  }
+  .panel, #orderBar, #hud, #evoStrip {
+    background: rgba(255,255,255,.95);
+    box-shadow: 0 8px 22px rgba(0,0,0,.24);
+  }
+  .panel { display: none; border-radius: 20px; padding: 12px; min-height: 0; min-width: 0; overflow: hidden; }
+  #center {
+    flex: 1 1 auto; min-height: 0; min-width: 0;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+
+  /* ---------- portrait order + HUD ---------- */
+  #orderBar {
+    flex: 0 0 auto; min-height: 76px; border-radius: 18px; padding: 6px 5px;
+    display: flex; align-items: center; gap: 5px; overflow: hidden;
+  }
+  /* Wide enough that "72 drops left" (12px, one line) sits fully inside
+     the block with clear space before the first order box, even with two
+     order boxes at 360px wide (levels 13 and 30). */
+  .levelBlock { flex: 0 0 90px; min-width: 0; line-height: 1.12; }
+  .levelBlock .levelName { font-size: 15px; font-weight: 900; white-space: nowrap; }
+  .levelBlock .dropsName { font-size: 12px; font-weight: 800; color: #55705c; line-height: 1.18; white-space: nowrap; }
+  .orderItems { flex: 1 1 auto; min-width: 0; display: flex; align-items: stretch; justify-content: center; gap: 6px; }
+  .orderItem {
+    flex: 1 1 0; max-width: 124px; min-width: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 0; text-align: center;
+    background: #eef8ec; border: 2px solid #cfe8cf; border-radius: 14px; padding: 3px 2px;
+  }
+  .orderItem.done { background: #dff5d8; border-color: #7cc47f; }
+  .orderItem canvas { width: 32px; height: 32px; flex: 0 0 auto; display: block; }
+  .orderText { min-width: 0; max-width: 100%; line-height: 1.1; }
+  .orderText .fruitName {
+    display: block; font-size: 12px; font-weight: 900;
+    white-space: nowrap; overflow-wrap: normal; word-break: normal;
+  }
+  .orderText .fruitCount { display: block; font-size: 14px; font-weight: 900; color: #c2570b; white-space: nowrap; }
+  .orderItem.done .fruitCount { color: #1c7a43; }
+
+  .cupWrap { flex: 0 0 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+  .cup {
+    position: relative; width: 36px; height: 46px; overflow: hidden;
+    clip-path: polygon(4% 0, 96% 0, 84% 100%, 16% 100%);
+    background: linear-gradient(180deg, rgba(220,245,255,.92), rgba(190,230,250,.72));
+    border-radius: 4px 4px 12px 12px;
+  }
+  .cup::before {
+    content: ""; position: absolute; z-index: 3; left: 22px; top: -3px; width: 6px; height: 34px;
+    border-radius: 4px; background: repeating-linear-gradient(180deg,#ef476f 0 6px,#fff 6px 12px);
+    transform: rotate(16deg); transform-origin: bottom center;
+  }
+  .cup::after {
+    content: ""; position: absolute; z-index: 4; inset: 0;
+    box-shadow: inset 0 0 0 3px rgba(70,130,160,.45), inset 7px 0 10px rgba(255,255,255,.55);
+    border-radius: 4px 4px 12px 12px;
+  }
+  .cupFill {
+    position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 0%;
+    background: linear-gradient(180deg, #ffb52e, #f4841c);
+    transition: height .45s ease, background .3s ease;
+  }
+  .cupLabel { font-size: 12px; font-weight: 900; color: #55705c; line-height: 1; }
+  .cupWrap.pulse .cup { animation: cupPulse .45s ease; }
+  @keyframes cupPulse { 35% { transform: scale(1.16) rotate(-3deg); } 70% { transform: scale(1.06) rotate(2deg); } }
+
+  #hud {
+    flex: 0 0 auto; border-radius: 18px; padding: 6px;
+    display: grid; grid-template-columns: 74px 74px 46px 34px 34px 34px;
+    gap: 4px; align-items: stretch; justify-content: space-between;
+  }
+  .stat {
+    min-width: 0; border-radius: 13px; background: #f2f8ef; padding: 4px 5px;
+    display: flex; flex-direction: column; justify-content: center; overflow: hidden;
+  }
+  .stat .label { font-size: 12px; font-weight: 900; letter-spacing: .04em; color: #6b8a72; text-transform: uppercase; line-height: 1.1; }
+  .stat .value {
+    font-size: 17px; font-weight: 900; line-height: 1.12;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .bestStat .value { color: #a86a00; }
+  .nextStat { align-items: center; padding: 2px; }
+  .nextStat .label { line-height: 1; }
+  .nextCanvas { width: 34px; height: 34px; display: block; }
+  .iconBtn {
+    border: 0; cursor: pointer; border-radius: 13px; min-height: 48px;
+    background: #e4f3e8; color: #17351f; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 900;
+  }
+  .iconBtn:active, .sideBtn:active { transform: translateY(2px); }
+  .iconBtn svg, .sideBtn svg { width: 23px; height: 23px; fill: currentColor; pointer-events: none; flex: 0 0 auto; }
+
+  #stageWrap { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
+  #game {
+    display: block; border-radius: 20px; touch-action: none; cursor: pointer;
+    box-shadow: 0 22px 48px rgba(0,0,0,.38);
+  }
+  #evoStrip { flex: 0 0 auto; border-radius: 16px; padding: 3px 7px; }
+  #evoCanvas { width: 100%; height: 44px; display: block; }
+  #fxCanvas { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+
+  /* ---------- landscape side panels ---------- */
+  .gameTitle {
+    margin: 0; font-size: 25px; line-height: 1.04; font-weight: 900; letter-spacing: -.01em;
+    background: linear-gradient(92deg, #e63950, #f4841c 42%, #2fa84f 78%, #1c8a5a);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .panelSub { margin: 5px 0 9px; font-size: 12px; line-height: 1.35; font-weight: 700; color: #55705c; }
+  .sideStats { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .sideStat { background: #f2f8ef; border-radius: 14px; padding: 6px 9px; min-width: 0; }
+  .sideStat .label { display: block; font-size: 12px; font-weight: 900; letter-spacing: .04em; color: #6b8a72; text-transform: uppercase; }
+  .sideStat .value { display: block; font-size: 25px; font-weight: 900; line-height: 1.12; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sideStat.wide { grid-column: 1 / -1; }
+  .sideStat.bestStat .value { color: #a86a00; }
+  .chainTitle, .orderTitle { margin: 9px 0 4px; font-size: 14px; font-weight: 900; }
+  #chainCanvas { width: 100%; height: 150px; display: block; }
+  @media (orientation: landscape) and (min-height: 700px) {
+    #chainCanvas { height: 300px; }
+  }
+  .keys { margin-top: 5px; font-size: 12px; line-height: 1.55; font-weight: 700; color: #55705c; }
+  .keys b { background:#e4f3e8; border:1px solid #bcdcc4; border-bottom-width:3px; border-radius:6px; padding:0 5px; color:#17351f; }
+
+  #rightPanel { overflow: hidden; }
+  #rightPanel .orderItems { flex: 0 0 auto; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; min-width: 0; }
+  #rightPanel .orderItem {
+    flex: 0 0 auto; flex-direction: row; max-width: none; width: 100%;
+    text-align: left; gap: 5px; padding: 4px 9px 4px 4px;
+  }
+  #rightPanel .orderItem canvas { width: 44px; height: 44px; }
+  #rightPanel .orderText .fruitName { font-size: 14px; }
+  #rightPanel .orderText .fruitCount { font-size: 16px; }
+  .sideCupRow { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; min-width: 0; }
+  .sideCupRow .cup { width: 54px; height: 62px; }
+  .sideCupRow .cup::before { left: 33px; height: 42px; }
+  .sideCupText { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 1.32; font-weight: 800; color: #3c5a44; overflow-wrap: break-word; }
+  .sideNext {
+    display: flex; align-items: center; gap: 8px; background: #f2f8ef; min-width: 0;
+    border-radius: 15px; padding: 5px 9px; margin-top: 7px;
+  }
+  .sideNext .label { font-size: 12px; font-weight: 900; letter-spacing: .05em; color: #6b8a72; text-transform: uppercase; }
+  .sideNext .nextCanvas { width: 46px; height: 46px; }
+  .sideNext .nextName { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 900; white-space: nowrap; overflow-wrap: normal; word-break: normal; }
+  .sideButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 8px; }
+  .sideBtn {
+    min-height: 46px; min-width: 0; border: 0; border-radius: 14px; cursor: pointer;
+    background: #e4f3e8; color: #17351f; padding: 5px 4px;
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    font-size: 13px; font-weight: 900; white-space: nowrap;
+  }
+  .sideBtn span { min-width: 0; white-space: nowrap; }
+
+  /* ---------- overlays / cards ---------- */
+  .overlay {
+    position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+    background: rgba(6,42,30,.56); backdrop-filter: blur(3px); padding: 10px;
+  }
+  .overlay[hidden] { display: none; }
+  .card {
+    width: min(460px, 100%); max-height: calc(100dvh - 20px); overflow: hidden;
+    background: linear-gradient(180deg,#ffffff,#f2fbf0); border-radius: 24px;
+    box-shadow: 0 26px 60px rgba(0,0,0,.45); text-align: center; padding: 18px 20px;
+  }
+  .card .eyebrow { margin: 0 0 3px; font-size: 13px; font-weight: 900; color: #c2570b; }
+  .card h2 { margin: 0; font-size: 34px; line-height: 1.08; font-weight: 900; }
+  .card p { margin: 8px 0; font-size: 15px; line-height: 1.45; color: #3c5a44; }
+  .finalScore { font-size: 48px; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .resultStats { font-size: 13px !important; font-weight: 800; color: #6b8a72 !important; }
+  .starsRow { display: flex; justify-content: center; gap: 8px; margin: 2px 0 0; line-height: 1; }
+  .starsRow .star { font-size: 46px; color: #d7e4d8; }
+  .starsRow .star.earned { color: #ffb52e; text-shadow: 0 3px 0 #c25e0d, 0 6px 14px rgba(244,132,28,.45); animation: starPop .5s ease both; }
+  .starsRow .star.earned:nth-child(2) { animation-delay: .14s; }
+  .starsRow .star.earned:nth-child(3) { animation-delay: .28s; }
+  @keyframes starPop { 0% { transform: scale(.2) rotate(-24deg); } 65% { transform: scale(1.3) rotate(6deg); } 100% { transform: scale(1); } }
+  .btnRow.single { grid-template-columns: 1fr; }
+  .bigBtn {
+    display: block; width: 100%; margin: 12px auto 0; padding: 13px 18px; min-height: 56px;
+    border: 0; border-radius: 17px; cursor: pointer;
+    font-size: 21px; font-weight: 900; letter-spacing: .03em; color: #fff;
+    background: linear-gradient(180deg,#ffb52e,#f4841c);
+    box-shadow: 0 6px 0 #c25e0d, 0 13px 24px rgba(0,0,0,.26);
+  }
+  .bigBtn:active { transform: translateY(4px); box-shadow: 0 2px 0 #c25e0d, 0 7px 15px rgba(0,0,0,.26); }
+  .btnRow { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 10px; }
+  .btnRow.three { grid-template-columns: 1fr 1fr 1fr; }
+  .ghostBtn {
+    min-height: 50px; padding: 10px 12px; border: 2px solid #bcdcc4; border-radius: 15px;
+    cursor: pointer; background: #fff; color: #1c6b43; font-size: 16px; font-weight: 900;
+  }
+  .ghostBtn.danger { border-color: #f2b8b5; color: #b42318; background: #fff5f5; }
+  .ghostBtn:active { transform: translateY(2px); }
+  .levelGrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; margin-top: 12px; }
+  .levelBtn {
+    min-height: 54px; border: 0; border-radius: 13px; cursor: pointer; padding: 4px 2px;
+    background: linear-gradient(180deg,#39b96b,#1c8a5a); color: #fff;
+    font-size: 17px; font-weight: 900; line-height: 1.08; box-shadow: 0 4px 0 #11633f;
+  }
+  .levelStars { display: block; font-size: 12px; letter-spacing: 1px; color: #ffe89a; min-height: 14px; }
+  .levelBtn.current { background: linear-gradient(180deg,#ffb52e,#f4841c); box-shadow: 0 4px 0 #c25e0d; }
+  .levelBtn:disabled { background: #dbe7dc; color: #829789; box-shadow: none; cursor: default; }
+  .levelBtn:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
+
+  @media (orientation: landscape) {
+    #app {
+      display: grid; grid-template-columns: 190px minmax(0,1fr) 212px;
+      grid-template-rows: minmax(0,1fr); gap: 8px; padding: 0;
+    }
+    .panel { display: flex; flex-direction: column; margin: 8px 0; }
+    #leftPanel { margin-left: 8px; }
+    #rightPanel { margin-right: 8px; }
+    #orderBar, #hud, #evoStrip { display: none; }
+    #center { height: 100%; }
+    #stageWrap { height: 100%; }
+    #game { border-radius: 16px; }
+    .levelGrid { grid-template-columns: repeat(10, 1fr); }
+    .card { width: min(640px, 100%); }
+  }
+  @media (orientation: landscape) and (min-width: 1100px) {
+    #app { grid-template-columns: 232px minmax(0,1fr) 252px; gap: 12px; }
+    .panel { margin: 12px 0; padding: 16px; }
+    #leftPanel { margin-left: 12px; }
+    #rightPanel { margin-right: 12px; }
+  }
+  @media (max-height: 450px) {
+    .panel { padding: 7px 10px; border-radius: 17px; }
+    .gameTitle { font-size: 21px; }
+    .panelSub { display: none; }
+    .sideStats { gap: 5px; margin-top: 7px; }
+    .sideStat { padding: 4px 8px; border-radius: 12px; }
+    .sideStat .value { font-size: 20px; }
+    .chainTitle { margin-top: 6px; font-size: 13px; }
+    #chainCanvas { height: 78px; }
+    .keys { display: none; }
+    .orderTitle { margin: 0 0 5px; font-size: 14px; }
+    #rightPanel .orderItem { padding: 2px 8px 2px 3px; }
+    #rightPanel .orderItem canvas { width: 32px; height: 32px; }
+    #rightPanel .orderText .fruitName { font-size: 13px; }
+    #rightPanel .orderText .fruitCount { font-size: 14px; }
+    .sideCupRow { margin-top: 4px; }
+    .sideCupText { font-size: 12px; line-height: 1.25; }
+    .sideCupRow .cup { width: 40px; height: 42px; }
+    .sideCupRow .cup::before { left: 24px; height: 30px; }
+    .sideNext { margin-top: 4px; padding: 2px 9px; }
+    .sideNext .nextCanvas { width: 32px; height: 32px; }
+    .sideButtons { margin-top: 5px; gap: 5px; }
+    .sideBtn { min-height: 39px; font-size: 12px; padding: 3px 5px; }
+    .sideBtn svg { width: 20px; height: 20px; }
+    .overlay { padding: 8px; }
+    .card { max-height: calc(100dvh - 16px); padding: 12px 18px; border-radius: 20px; }
+    .card h2 { font-size: 29px; }
+    .card p { margin: 5px 0; font-size: 14px; }
+    .finalScore { font-size: 38px; }
+    .bigBtn { min-height: 50px; padding: 10px 16px; margin-top: 9px; font-size: 19px; }
+    .btnRow { margin-top: 8px; }
+    .ghostBtn { min-height: 44px; padding: 8px 10px; font-size: 15px; }
+    .levelGrid { gap: 6px; margin-top: 8px; }
+    .levelBtn { min-height: 44px; font-size: 16px; padding: 3px 2px; }
+    .starsRow .star { font-size: 38px; }
+    .sideBtn svg { width: 18px; height: 18px; }
+  }
+  /* Short landscape (e.g. 800x340): compact the left panel so the
+     whole fruit chain fits inside it with room to spare. */
+  @media (orientation: landscape) and (max-height: 400px) {
+    #leftPanel { padding: 6px 10px; }
+    #leftPanel .gameTitle { font-size: 20px; line-height: 1.02; }
+    #leftPanel .sideStats { gap: 4px; margin-top: 5px; }
+    #leftPanel .sideStat { padding: 3px 8px; }
+    #leftPanel .sideStat .value { font-size: 19px; }
+    #leftPanel .chainTitle { margin: 5px 0 3px; font-size: 13px; }
+    #chainCanvas { height: 76px; flex: 0 0 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cupWrap.pulse .cup { animation-duration: .01s; }
+    .cupFill { transition: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside class="panel" id="leftPanel" aria-label="Score and fruit chain">
+    <h1 class="gameTitle">Squeeze Bar:<br>Fruit Merge</h1>
+    <p class="panelSub" id="panelSub">Merge fruits to fill the juice order before your drops run out.</p>
+    <div class="sideStats">
+      <div class="sideStat"><span class="label">Level</span><span class="value" data-level>1</span></div>
+      <div class="sideStat"><span class="label">Drops</span><span class="value" data-drops>10</span></div>
+      <div class="sideStat wide"><span class="label">Score</span><span class="value" data-score>0</span></div>
+      <div class="sideStat wide bestStat"><span class="label">Best</span><span class="value" data-best>0</span></div>
+    </div>
+    <h2 class="chainTitle">Fruit chain</h2>
+    <canvas id="chainCanvas" width="336" height="236" aria-hidden="true"></canvas>
+    <div class="keys"><b>&larr;</b> <b>&rarr;</b> aim &nbsp; <b>Space</b> drop<br><b>P</b> pause &nbsp; <b>M</b> mute &nbsp; <b>R</b> restart</div>
+  </aside>
+
+  <main id="center">
+    <section id="orderBar" aria-label="Juice order">
+      <div class="levelBlock">
+        <div class="levelName">Level <span data-level>1</span></div>
+        <div class="dropsName" data-drops-label>10 drops left</div>
+      </div>
+      <div class="orderItems" data-order-items></div>
+      <div class="cupWrap" data-cup-wrap aria-label="Juice cup">
+        <div class="cup"><div class="cupFill" data-cup-fill></div></div>
+        <div class="cupLabel">Juice</div>
+      </div>
+    </section>
+
+    <section id="hud" aria-label="Score and controls">
+      <div class="stat"><span class="label">Score</span><span class="value" data-score>0</span></div>
+      <div class="stat bestStat"><span class="label">Best</span><span class="value" data-best>0</span></div>
+      <div class="stat nextStat"><span class="label">Next</span><canvas class="nextCanvas" width="92" height="92" aria-label="Next fruit"></canvas></div>
+      <button class="iconBtn" type="button" data-action="pause" aria-label="Pause"></button>
+      <button class="iconBtn" type="button" data-action="restart" aria-label="Restart level"></button>
+      <button class="iconBtn" type="button" data-action="levels" aria-label="Choose level"></button>
+    </section>
+
+    <div id="stageWrap"><canvas id="game" aria-label="Squeeze Bar: Fruit Merge game area"></canvas></div>
+    <div id="evoStrip"><canvas id="evoCanvas" aria-hidden="true"></canvas></div>
+  </main>
+
+  <aside class="panel" id="rightPanel" aria-label="Juice order and controls">
+    <h2 class="orderTitle">Juice order</h2>
+    <div class="orderItems" data-order-items></div>
+    <div class="sideCupRow">
+      <div class="cupWrap" data-cup-wrap aria-label="Juice cup">
+        <div class="cup"><div class="cupFill" data-cup-fill></div></div>
+        <div class="cupLabel">Juice</div>
+      </div>
+      <div class="sideCupText" id="ruleText">Merge an ordered fruit and it gets squeezed into the cup.</div>
+    </div>
+    <div class="sideNext">
+      <span class="label">Next</span>
+      <canvas class="nextCanvas" width="92" height="92" aria-label="Next fruit"></canvas>
+      <span class="nextName" data-next-name>Blueberry</span>
+    </div>
+    <div class="sideButtons">
+      <button class="sideBtn" type="button" data-action="pause"></button>
+      <button class="sideBtn" type="button" data-action="mute"></button>
+      <button class="sideBtn" type="button" data-action="restart"></button>
+      <button class="sideBtn" type="button" data-action="levels"></button>
+    </div>
+  </aside>
+</div>
+
+<canvas id="fxCanvas" aria-hidden="true"></canvas>
+
+<div class="overlay" id="pauseMenu" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+    <p class="eyebrow">Squeeze Bar: Fruit Merge</p>
+    <h2 id="pauseTitle">Paused</h2>
+    <p id="pauseText">Level <span data-level>1</span> is waiting for its juice.</p>
+    <button class="bigBtn" id="resumeBtn" type="button">▶ RESUME</button>
+    <div class="btnRow three">
+      <button class="ghostBtn" id="pauseRestartBtn" type="button">Restart</button>
+      <button class="ghostBtn" id="pauseLevelsBtn" type="button">Levels</button>
+      <button class="ghostBtn" id="pauseMuteBtn" type="button">Sound: On</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="confirmMenu" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <p class="eyebrow">Squeeze Bar: Fruit Merge</p>
+    <h2 id="confirmTitle">Restart level?</h2>
+    <p id="confirmMessage">Your current pile, score, and drops for this level will be reset.</p>
+    <button class="bigBtn" id="confirmCancelBtn" type="button">KEEP PLAYING</button>
+    <div class="btnRow">
+      <button class="ghostBtn" id="confirmLevelsBtn" type="button">Levels</button>
+      <button class="ghostBtn danger" id="confirmRestartBtn" type="button">Restart</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="levelsMenu" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="levelsTitle">
+    <p class="eyebrow">Squeeze Bar: Fruit Merge</p>
+    <h2 id="levelsTitle">Choose a level</h2>
+    <p id="levelsSub">Finish a level to unlock the next one.</p>
+    <div class="levelGrid" id="levelGrid"></div>
+    <button class="bigBtn" id="levelsCloseBtn" type="button">BACK TO GAME</button>
+  </div>
+</div>
+
+<div class="overlay" id="resultMenu" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+    <p class="eyebrow" id="resultEyebrow">Level 1</p>
+    <h2 id="resultTitle">Order complete!</h2>
+    <div class="starsRow" id="resultStars" aria-label="Stars earned"></div>
+    <p id="resultMessage">Fresh juice, served.</p>
+    <div class="finalScore" id="resultScore">0</div>
+    <p class="resultStats" id="resultStats"></p>
+    <button class="bigBtn" id="resultPrimaryBtn" type="button">NEXT LEVEL ▶</button>
+    <div class="btnRow" id="resultSecondaryRow">
+      <button class="ghostBtn" id="resultRetryBtn" type="button">Retry</button>
+      <button class="ghostBtn" id="resultLevelsBtn" type="button">Levels</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- portal adapter: GamePix / CrazyGames / GameDistribution ----------
+   Everything here is a no-op when the build runs with no portal (his own site).
+   The game itself is untouched: same levels, same rules, same saves. */
+window.__PORTAL = 'site';
+var adMuted = false;
+function applyAudioMute() { if (masterGain) masterGain.gain.value = (muted || adMuted) ? 0 : 0.55; }
+
+var Portal = (function () {
+  var name = window.__PORTAL || 'none';
+  var ready = false, cg = null, gp = null, gd = null;
+  var adBusy = false, lastAd = 0, preRollDone = false;
+  var hooks = { pause: null, resume: null, mute: null };
+
+  function safe(fn) { try { return fn(); } catch (e) { return null; } }
+  function call(fn) { if (typeof fn === 'function') safe(fn); }
+  function fireMute(v) { if (typeof v === 'boolean') call(function () { if (hooks.mute) hooks.mute(v); }); }
+
+  var api = {
+    name: name,
+    onPause: function (fn) { hooks.pause = fn; },
+    onResume: function (fn) { hooks.resume = fn; },
+    onMuteChange: function (fn) { hooks.mute = fn; },
+
+    init: function () {
+      if (name === 'gamepix') {
+        gp = window.GamePix || null;
+        ready = !!gp;
+        if (gp) {
+          safe(function () { gp.on('pause', function () { call(hooks.pause); }); });
+          safe(function () { gp.on('resume', function () { call(hooks.resume); }); });
+          safe(function () { gp.on('soundOff', function () { fireMute(true); }); });
+          safe(function () { gp.on('soundOn', function () { fireMute(false); }); });
+          safe(function () { gp.lifecycle.loaded(); });
+        }
+        return Promise.resolve(ready);
+      }
+      if (name === 'crazygames') {
+        cg = (window.CrazyGames && window.CrazyGames.SDK) || null;
+        if (!cg || !cg.init) return Promise.resolve(false);
+        return new Promise(function (resolve) {
+          var p = safe(function () { return cg.init(); });
+          if (!p || !p.then) { ready = true; resolve(true); return; }
+          p.then(function () {
+            ready = true;
+            safe(function () { cg.game.loadingStart(); });
+            setTimeout(function () { safe(function () { cg.game.loadingStop(); }); }, 300);
+            safe(function () {
+              cg.game.addSettingsChangeListener(function (st) {
+                if (st && typeof st.muteAudio === 'boolean') fireMute(st.muteAudio);
+              });
+            });
+            safe(function () {
+              var st = cg.game.settings;
+              if (st && typeof st.muteAudio === 'boolean') fireMute(st.muteAudio);
+            });
+            resolve(true);
+          }).catch(function () { ready = false; resolve(false); });
+        });
+      }
+      if (name === 'gamedistribution') {
+        gd = window.gdsdk || null;
+        ready = !!gd;
+        window.__portalEvent = function (evName) {
+          if (evName === 'SDK_GAME_PAUSE') { fireMute(true); call(hooks.pause); }
+          else if (evName === 'SDK_GAME_START') { fireMute(false); call(hooks.resume); }
+        };
+        if (gd) safe(function () { gd.preloadAd(gd.AdType ? gd.AdType.Interstitial : 'interstitial'); });
+        return Promise.resolve(ready);
+      }
+      return Promise.resolve(false);
+    },
+
+    gameplayStart: function () {
+      if (name === 'gamepix' && gp) safe(function () { gp.lifecycle.gameStart(); });
+      if (name === 'crazygames' && cg && ready) safe(function () { cg.game.gameplayStart(); });
+    },
+    gameplayStop: function () {
+      if (name === 'crazygames' && cg && ready) safe(function () { cg.game.gameplayStop(); });
+    },
+    happyMoment: function () {
+      if (name === 'gamepix' && gp) safe(function () { if (gp.happyMoment) gp.happyMoment(); });
+      if (name === 'crazygames' && cg && ready) safe(function () { cg.game.happytime(); });
+    },
+    sadMoment: function () {
+      if (name === 'gamepix' && gp) safe(function () { if (gp.sadMoment) gp.sadMoment(); });
+    },
+
+    /* one interstitial at a natural break (the level-result screen), never during play */
+    ad: function () {
+      var now = Date.now();
+      if (name === 'none' || adBusy || now - lastAd < 45000) return Promise.resolve(false);
+      adBusy = true; lastAd = now;
+      return new Promise(function (resolve) {
+        var settled = false;
+        var fin = function () { if (settled) return; settled = true; adBusy = false; resolve(true); };
+        setTimeout(fin, 12000); /* a stuck ad must never trap the player */
+        var p = null;
+        if (name === 'gamepix' && gp) p = safe(function () { return gp.ads.interstitial(); });
+        else if (name === 'crazygames' && cg && ready) p = safe(function () { return cg.ad.requestAd('midgame'); });
+        else if (name === 'gamedistribution' && gd) p = safe(function () { return gd.showAd(gd.AdType ? gd.AdType.Interstitial : 'interstitial'); });
+        if (p && p.then) p.then(fin).catch(fin); else fin();
+      });
+    },
+
+    /* GameDistribution asks for a pre-roll; the other portals do not */
+    preRoll: function () {
+      if (name !== 'gamedistribution' || !gd || preRollDone) return;
+      preRollDone = true;
+      safe(function () { gd.showAd(gd.AdType ? gd.AdType.Interstitial : 'interstitial'); });
+    },
+
+    /* GamePix exposes a synchronous key/value store; everywhere else the
+       game keeps using localStorage, which persists per origin. */
+    storageGet: function (key) {
+      if (name === 'gamepix' && gp && gp.localStorage) {
+        var v = safe(function () { return gp.localStorage.getItem(key); });
+        if (v !== null && v !== undefined && v !== '') return v;
+      }
+      return null;
+    },
+    storageSet: function (key, value) {
+      if (name === 'gamepix' && gp && gp.localStorage) {
+        return safe(function () { gp.localStorage.setItem(key, String(value)); return true; }) === true;
+      }
+      return false;
+    }
+  };
+  return api;
+})();
+
+Portal.onPause(function () { if (state === "playing") pauseGame(); });
+Portal.onResume(function () { if (state === "paused") resumeGame(); });
+Portal.onMuteChange(function (v) { adMuted = !!v; applyAudioMute(); });
+
+/* ============================================================
+   Squeeze Bar: Fruit Merge
+   Original level-based merge-physics puzzle. All art and sound
+   are generated in this single file; there are no external assets.
+   ============================================================ */
+var W = 420, H = 600;
+var WALL_L = 20, WALL_R = 400, FLOOR = 580, LINE_Y = 136; /* walls/line change per level */
+var GRAV = 1900, STEP = 1 / 120;
+
+/* name, radius, colors [light, main, dark], points for creating it */
+var FRUITS = [
+  { name:"Blueberry",    r:15,  c:["#8ea7ff","#4658c7","#232a6e"], pts:12 },
+  { name:"Cherry",       r:22,  c:["#ff8fa3","#e63950","#a4132c"], pts:35 },
+  { name:"Lime",         r:30,  c:["#d8f79a","#79c93f","#3f7d16"], pts:78 },
+  { name:"Kiwi",         r:38,  c:["#cde86b","#7fb539","#4a6b1f"], pts:145 },
+  { name:"Orange",       r:47,  c:["#ffc98a","#fb923c","#c2570b"], pts:260 },
+  { name:"Pomegranate",  r:55,  c:["#ff8a7a","#c81e3a","#71102a"], pts:430 },
+  { name:"Mango",        r:63,  c:["#ffe29a","#ffb52e","#e05a1c"], pts:690 },
+  { name:"Coconut",      r:72,  c:["#c99a68","#8a5a33","#4d2c17"], pts:1050 },
+  { name:"Dragon Fruit", r:82,  c:["#ff9ec7","#ec2c7c","#9d1450"], pts:1550 },
+  { name:"Pineapple",    r:92,  c:["#ffe89a","#f2c230","#b45309"], pts:2250 },
+  { name:"Pumpkin",      r:104, c:["#ffc46b","#f07d18","#9a4305"], pts:3200 }
+];
+var MAX_TIER = FRUITS.length - 1;
+
+/* order: [tier, count] pairs. pool: [tier, weight] pairs.
+   Drops only ever come from the five smallest fruits (tiers 0-4);
+   an ordered fruit at tier 4 or below is kept out of that level's
+   pool, so every ordered fruit is created by a merge and squeezed.
+   Drop counts are tuned by bot simulation: a random-drop bot loses
+   most levels after level 5, a focused bot can win them. */
+var LEVELS = [
+  { order:[[1,1]],          drops:10, pool:[[0,100]] },
+  { order:[[1,2]],          drops:12, pool:[[0,100]] },
+  { order:[[2,1]],          drops:12, pool:[[0,65],[1,35]] },
+  { order:[[2,2]],          drops:10, pool:[[0,65],[1,35]] },
+  { order:[[1,1],[2,1]],    drops:9,  pool:[[0,100]] },
+  { order:[[3,1]],          drops:5,  pool:[[0,45],[1,35],[2,20]] },
+  { order:[[3,2]],          drops:8,  pool:[[0,28],[1,34],[2,38]] },
+  { order:[[4,1]],          drops:6,  pool:[[0,22],[1,30],[2,28],[3,20]] },
+  { order:[[4,2]],          drops:11, pool:[[0,22],[1,30],[2,28],[3,20]] },
+  { order:[[3,1],[4,1]],    drops:14, pool:[[0,30],[1,35],[2,35]] },
+  { order:[[5,1]],          drops:7,  pool:[[0,12],[1,22],[2,28],[3,23],[4,15]] },
+  { order:[[5,2]],          drops:13, pool:[[0,12],[1,22],[2,28],[3,23],[4,15]] },
+  { order:[[4,1],[5,1]],    drops:14, pool:[[0,15],[1,25],[2,32],[3,28]] },
+  { order:[[6,1]],          drops:12, pool:[[0,8],[1,16],[2,26],[3,28],[4,22]] },
+  { order:[[6,2]],          drops:22, pool:[[0,8],[1,16],[2,26],[3,28],[4,22]] },
+  { order:[[5,1],[6,1]],    drops:17, pool:[[0,8],[1,16],[2,26],[3,28],[4,22]] },
+  { order:[[7,1]],          drops:22, pool:[[0,5],[1,12],[2,23],[3,30],[4,30]] },
+  { order:[[7,2]],          drops:37, pool:[[0,5],[1,12],[2,23],[3,30],[4,30]] },
+  { order:[[6,1],[7,1]],    drops:32, pool:[[0,5],[1,12],[2,23],[3,30],[4,30]] },
+  { order:[[7,2]],          drops:33, pool:[[0,3],[1,8],[2,19],[3,32],[4,38]] },
+  { order:[[8,1]],          drops:34, pool:[[0,3],[1,8],[2,19],[3,32],[4,38]] },
+  { order:[[6,2],[7,1]],    drops:31, pool:[[0,3],[1,8],[2,19],[3,32],[4,38]] },
+  { order:[[7,1],[8,1]],    drops:45, pool:[[0,2],[1,6],[2,16],[3,32],[4,44]] },
+  { order:[[8,1],[6,2]],    drops:46, pool:[[0,2],[1,6],[2,16],[3,32],[4,44]] },
+  { order:[[7,2],[6,1]],    drops:36, pool:[[0,2],[1,6],[2,16],[3,32],[4,44]] },
+  { order:[[8,2]],          drops:60, pool:[[0,2],[1,6],[2,16],[3,32],[4,44]] },
+  { order:[[9,1]],          drops:64, pool:[[0,2],[1,6],[2,16],[3,32],[4,44]] },
+  { order:[[8,1],[7,2]],    drops:59, pool:[[0,2],[1,6],[2,16],[3,32],[4,44]] },
+  { order:[[9,1],[6,1]],    drops:70, pool:[[0,2],[1,6],[2,16],[3,32],[4,44]] },
+  { order:[[9,1],[7,1]],    drops:72, pool:[[0,2],[1,6],[2,16],[3,32],[4,44]] }
+];
+
+/* A new obstacle or rule every 5 levels; each one stays for later levels. */
+function levelFeatures(n) {
+  return {
+    ice: n >= 5 ? (n >= 25 ? 3 : 2) : 0,
+    narrow: n >= 10,
+    stone: n >= 15,
+    highLine: n >= 20,
+    frozen: n >= 25
+  };
+}
+var FEATURE_INTRO = {
+  5:  { title: "NEW: Ice blocks!", lines: ["Merge fruit next to the ice", "to melt it away."] },
+  10: { title: "NEW: Narrow crate!", lines: ["The walls moved in.", "Keep the pile tidy."] },
+  15: { title: "NEW: Stone ledge!", lines: ["The stone never melts.", "Roll fruit around it."] },
+  20: { title: "NEW: Higher danger line!", lines: ["Less headroom now.", "Keep the pile low."] },
+  25: { title: "NEW: Frozen drops!", lines: ["Every 8th fruit is frozen and", "cannot merge. Merge next to it", "to thaw it."] },
+  30: { title: "Final squeeze!", lines: ["Every rule at once.", "Good luck!"] }
+};
+function ruleSummary(n) {
+  var ft = levelFeatures(n), parts = [];
+  if (ft.ice) parts.push("Ice melts on nearby merges");
+  if (ft.narrow) parts.push("Narrow crate");
+  if (ft.stone) parts.push("Stone ledge");
+  if (ft.highLine) parts.push("High line");
+  if (ft.frozen) parts.push("Frozen drops");
+  return parts.length ? parts.join(" • ") + "."
+    : "Merge an ordered fruit and it gets squeezed into the cup.";
+}
+function starThresholds(drops) {
+  return {
+    three: Math.max(2, Math.ceil(drops * 0.15)),
+    two: Math.max(1, Math.ceil(drops * 0.07))
+  };
+}
+function starsFor(dropsLeftCount, dropsTotal) {
+  var th = starThresholds(dropsTotal);
+  if (dropsLeftCount >= th.three) return 3;
+  if (dropsLeftCount >= th.two) return 2;
+  return 1;
+}
+
+/* ---------------- state ---------------- */
+var canvas = document.getElementById("game");
+var ctx = canvas.getContext("2d");
+var fxCanvas = document.getElementById("fxCanvas");
+var fx = fxCanvas.getContext("2d");
+var state = "playing"; /* playing | paused | confirm | levels | ending | result */
+var returnState = "playing";
+var level = 1, unlocked = 1, best = 0, muted = false;
+var fruits = [], particles = [], floaters = [], squeezeAnims = [], fxParticles = [];
+var obstacles = [], features = levelFeatures(1), introTimer = 0, starsEarned = 0;
+var levelStars = [];
+var score = 0, merges = 0, dropsUsed = 0, dropsLeft = 0, maxTierReached = 0;
+var orderRemaining = {}, orderInflight = {}, orderTotal = 0, orderDone = 0;
+var currentTier = 0, nextTier = 0, aimX = W / 2, dropCooldown = 0;
+var combo = 0, comboTimer = 0, shake = 0, timeNow = 0;
+var dangerLevel = 0, warnTick = 0, finished = false, resultWon = false;
+var endTimer = -1, lastDropAt = -99, lastMergeAt = -99, settleSince = -1;
+var pointerDown = false, keys = {}, nextId = 1;
+var tutorialDone = false, tutorialTime = 0;
+var viewScale = 1, lastTs = 0, accumulator = 0, renderAlpha = 1;
+var qualityTier = 0, frameEma = 16.7, slowFrames = 0, fxWasActive = false;
+var confirmKind = "restart", pendingLevel = 0, confirmReturn = "playing";
+
+function storageGet(key) {
+  var v = null;
+  try { v = Portal.storageGet(key); } catch (e) { v = null; }
+  if (v === null || v === undefined) { try { v = localStorage.getItem(key); } catch (e) { v = null; } }
+  return v;
+}
+function storageSet(key, value) {
+  var ok = false;
+  try { ok = Portal.storageSet(key, value); } catch (e) { ok = false; }
+  if (!ok) { try { localStorage.setItem(key, value); } catch (e) {} }
+}
+function loadSaved() {
+  best = parseInt(storageGet("squeezeBarFruitMergeBest") || "0", 10) || 0;
+  unlocked = parseInt(storageGet("squeezeBarFruitMergeUnlocked") || "1", 10) || 1;
+  unlocked = Math.max(1, Math.min(LEVELS.length, unlocked));
+  muted = storageGet("squeezeBarFruitMergeMuted") === "1";
+  levelStars = [];
+  try {
+    var parsed = JSON.parse(storageGet("squeezeBarFruitMergeStars") || "[]");
+    if (parsed && parsed.length) levelStars = parsed;
+  } catch (e) { levelStars = []; }
+  for (var i = 0; i < LEVELS.length; i++) {
+    levelStars[i] = Math.max(0, Math.min(3, parseInt(levelStars[i], 10) || 0));
+  }
+}
+function saveStars() { storageSet("squeezeBarFruitMergeStars", JSON.stringify(levelStars)); }
+function saveBest() { storageSet("squeezeBarFruitMergeBest", String(best)); }
+function saveUnlocked() { storageSet("squeezeBarFruitMergeUnlocked", String(unlocked)); }
+function saveMuted() { storageSet("squeezeBarFruitMergeMuted", muted ? "1" : "0"); }
+function fmt(n) { return Math.min(999999, Math.max(0, Math.round(n))).toLocaleString("en-US"); }
+
+/* ---------------- generated audio ---------------- */
+var AC = null, masterGain = null, lastThud = 0;
+function ensureAudio() {
+  if (AC) { if (AC.state === "suspended" && state === "playing") AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = AC.createGain();
+    masterGain.gain.value = muted ? 0 : 0.55;
+    masterGain.connect(AC.destination);
+  } catch (e) { AC = null; }
+}
+function tone(freq, dur, type, vol, slideTo, delay) {
+  if (!AC || muted) return;
+  var t = AC.currentTime + (delay || 0);
+  var o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || "sine";
+  o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t + dur);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol || 0.3, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(masterGain);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function noiseBurst(dur, vol, freq) {
+  if (!AC || muted) return;
+  var n = Math.floor(AC.sampleRate * dur);
+  var buf = AC.createBuffer(1, n, AC.sampleRate);
+  var d = buf.getChannelData(0);
+  for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  var src = AC.createBufferSource(); src.buffer = buf;
+  var f = AC.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = freq || 900; f.Q.value = 0.8;
+  var g = AC.createGain(); g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(masterGain);
+  src.start();
+}
+var SFX = {
+  click: function () { tone(660, 0.08, "triangle", 0.25, 880); },
+  drop: function () { tone(520, 0.16, "sine", 0.18, 240); noiseBurst(0.10, 0.10, 1400); },
+  thud: function (v) {
+    var now = performance.now();
+    if (now - lastThud < 90) return; lastThud = now;
+    tone(110, 0.10, "sine", Math.min(0.28, v), 60); noiseBurst(0.05, 0.05, 300);
+  },
+  merge: function (tier, comboN) {
+    var base = 380 + tier * 55 + Math.min(comboN, 8) * 40;
+    tone(base, 0.16, "sine", 0.34, base * 1.9);
+    tone(base * 2, 0.20, "triangle", 0.22, base * 2.6, 0.03);
+    noiseBurst(0.08, 0.10, 1800);
+  },
+  squeeze: function () {
+    tone(300, 0.28, "sine", 0.30, 90);
+    noiseBurst(0.30, 0.22, 1100);
+    tone(880, 0.18, "triangle", 0.20, 1320, 0.10);
+  },
+  warn: function () { tone(980, 0.09, "square", 0.07); },
+  lose: function () {
+    var notes = [523, 440, 349, 262];
+    for (var i = 0; i < notes.length; i++) tone(notes[i], 0.34, "triangle", 0.30, notes[i] * 0.98, i * 0.19);
+  },
+  win: function () {
+    var notes = [523, 659, 784, 1047, 784, 1047];
+    for (var i = 0; i < notes.length; i++) tone(notes[i], 0.30, "triangle", 0.30, null, i * 0.11);
+    noiseBurst(0.5, 0.08, 3000);
+  }
+};
+
+/* ---------------- fruit art, pre-rendered to sprites ---------------- */
+function bodyPath(c, tier, r) {
+  c.beginPath();
+  if (tier === 6) c.ellipse(0, 0, r * 1.08, r * 0.93, -0.32, 0, Math.PI * 2);       /* mango */
+  else if (tier === 9) c.ellipse(0, 0, r * 0.94, r * 1.05, 0, 0, Math.PI * 2);        /* pineapple */
+  else if (tier === 10) c.ellipse(0, 0, r * 1.09, r * 0.94, 0, 0, Math.PI * 2);       /* pumpkin */
+  else c.arc(0, 0, r, 0, Math.PI * 2);
+}
+function drawLeaf(c, x, y, s, flip, color) {
+  c.save(); c.translate(x, y); c.scale(flip * s, s); c.rotate(-0.5);
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.quadraticCurveTo(10, -11, 24, -9);
+  c.quadraticCurveTo(16, 3, 0, 0);
+  c.fill();
+  c.strokeStyle = "rgba(0,0,0,.18)"; c.lineWidth = 1.4;
+  c.beginPath(); c.moveTo(1, -1); c.quadraticCurveTo(11, -6, 22, -8); c.stroke();
+  c.restore();
+}
+/* Drawn once per fruit/expression into a cached sprite canvas. */
+function drawFruitArt(c, tier, r, expr) {
+  var F = FRUITS[tier], i, a;
+  var g = c.createRadialGradient(-r * 0.38, -r * 0.42, r * 0.12, 0, 0, r * 1.1);
+  g.addColorStop(0, F.c[0]); g.addColorStop(0.55, F.c[1]); g.addColorStop(1, F.c[2]);
+  c.fillStyle = g;
+  bodyPath(c, tier, r); c.fill();
+
+  c.save();
+  bodyPath(c, tier, r); c.clip();
+  if (tier === 0) { /* blueberry bloom */
+    c.fillStyle = "rgba(210,225,255,.30)";
+    for (i = 0; i < 14; i++) {
+      a = i * 2.39996;
+      c.beginPath(); c.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, r * 0.20, 0, Math.PI * 2); c.fill();
+    }
+  } else if (tier === 2 || tier === 4) { /* lime / orange pores */
+    c.fillStyle = tier === 2 ? "rgba(40,100,10,.28)" : "rgba(160,70,0,.28)";
+    for (i = 0; i < 24; i++) {
+      a = i * 2.39996;
+      var rr = r * (0.3 + 0.62 * ((i * 53) % 10) / 10);
+      c.beginPath(); c.arc(Math.cos(a) * rr, Math.sin(a) * rr, Math.max(1.2, r * 0.035), 0, Math.PI * 2); c.fill();
+    }
+  } else if (tier === 3) { /* kiwi: brown skin rim, seed ring, pale core */
+    c.strokeStyle = "#7a5527"; c.lineWidth = r * 0.16;
+    c.beginPath(); c.arc(0, 0, r * 0.93, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = "rgba(240,248,190,.75)";
+    c.beginPath(); c.ellipse(0, 0, r * 0.34, r * 0.44, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#2e2413";
+    for (i = 0; i < 22; i++) {
+      a = i / 22 * Math.PI * 2;
+      c.beginPath();
+      c.ellipse(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.64, r * 0.035, r * 0.065, a, 0, Math.PI * 2);
+      c.fill();
+    }
+  } else if (tier === 5) { /* pomegranate seeds */
+    c.fillStyle = "rgba(255,170,160,.55)";
+    for (i = 0; i < 26; i++) {
+      a = i * 2.39996;
+      var r5 = r * (0.25 + 0.66 * ((i * 41) % 10) / 10);
+      c.beginPath(); c.arc(Math.cos(a) * r5, Math.sin(a) * r5, r * 0.075, 0, Math.PI * 2); c.fill();
+    }
+  } else if (tier === 6) { /* mango blush */
+    var bg = c.createRadialGradient(r * 0.5, -r * 0.25, r * 0.1, r * 0.5, -r * 0.25, r * 1.05);
+    bg.addColorStop(0, "rgba(244,80,60,.60)"); bg.addColorStop(1, "rgba(244,80,60,0)");
+    c.fillStyle = bg; c.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+  } else if (tier === 7) { /* coconut fibres */
+    c.strokeStyle = "rgba(60,32,12,.35)"; c.lineWidth = Math.max(1.4, r * 0.03);
+    for (i = 0; i < 22; i++) {
+      a = i * 2.39996;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * r * 0.2, Math.sin(a) * r * 0.2);
+      c.quadraticCurveTo(Math.cos(a + 0.5) * r * 0.65, Math.sin(a + 0.5) * r * 0.65,
+                         Math.cos(a + 0.9) * r, Math.sin(a + 0.9) * r);
+      c.stroke();
+    }
+  } else if (tier === 8) { /* dragon fruit scales */
+    for (i = 0; i < 14; i++) {
+      a = i / 14 * Math.PI * 2;
+      c.save();
+      c.translate(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82);
+      c.rotate(a + Math.PI / 2);
+      c.fillStyle = i % 2 ? "#37b85c" : "#ff6fae";
+      c.beginPath();
+      c.moveTo(-r * 0.11, r * 0.10);
+      c.quadraticCurveTo(0, -r * 0.24, r * 0.11, r * 0.10);
+      c.quadraticCurveTo(0, r * 0.02, -r * 0.11, r * 0.10);
+      c.fill();
+      c.restore();
+    }
+    c.fillStyle = "rgba(255,255,255,.35)";
+    for (i = 0; i < 18; i++) {
+      a = i * 2.39996;
+      c.beginPath(); c.arc(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * 0.035, 0, Math.PI * 2); c.fill();
+    }
+  } else if (tier === 9) { /* pineapple crosshatch */
+    c.strokeStyle = "rgba(146,90,0,.5)"; c.lineWidth = Math.max(1.6, r * 0.04);
+    for (i = -4; i <= 4; i++) {
+      c.beginPath(); c.moveTo(i * r * 0.34 - r, -r * 1.1); c.lineTo(i * r * 0.34 + r, r * 1.1); c.stroke();
+      c.beginPath(); c.moveTo(i * r * 0.34 + r, -r * 1.1); c.lineTo(i * r * 0.34 - r, r * 1.1); c.stroke();
+    }
+  } else if (tier === 10) { /* pumpkin ribs */
+    c.strokeStyle = "rgba(150,60,0,.45)"; c.lineWidth = Math.max(2, r * 0.04);
+    for (i = -3; i <= 3; i++) {
+      c.beginPath();
+      c.ellipse(0, 0, Math.max(r * 0.12, Math.abs(i) * r * 0.30), r * 0.94, 0, 0, Math.PI * 2);
+      c.stroke();
+    }
+  }
+  var sh = c.createLinearGradient(0, r * 0.35, 0, r);
+  sh.addColorStop(0, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,.20)");
+  c.fillStyle = sh; c.fillRect(-r * 1.2, -r * 1.2, r * 2.4, r * 2.4);
+  c.restore();
+
+  c.strokeStyle = "rgba(0,0,0,.16)"; c.lineWidth = Math.max(1.5, r * 0.035);
+  bodyPath(c, tier, r - c.lineWidth / 2); c.stroke();
+
+  c.fillStyle = "rgba(255,255,255,.75)";
+  c.beginPath(); c.ellipse(-r * 0.36, -r * 0.46, r * 0.20, r * 0.11, -0.6, 0, Math.PI * 2); c.fill();
+  c.fillStyle = "rgba(255,255,255,.45)";
+  c.beginPath(); c.arc(-r * 0.55, -r * 0.18, r * 0.055, 0, Math.PI * 2); c.fill();
+
+  /* tops: stems, leaves, crowns */
+  if (tier === 0) { /* blueberry crown star */
+    c.fillStyle = "#1d2458";
+    c.save(); c.translate(0, -r * 0.74);
+    c.beginPath();
+    for (i = 0; i < 10; i++) {
+      a = i * Math.PI / 5 - Math.PI / 2;
+      var rad = i % 2 ? r * 0.10 : r * 0.20;
+      if (i === 0) c.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else c.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    c.closePath(); c.fill(); c.restore();
+  } else if (tier === 1 || tier === 2 || tier === 4 || tier === 6) {
+    c.strokeStyle = "#6b4a1f"; c.lineWidth = Math.max(2.2, r * 0.09); c.lineCap = "round";
+    c.beginPath(); c.moveTo(0, -r * 0.92); c.quadraticCurveTo(r * 0.06, -r * 1.08, r * 0.16, -r * 1.14); c.stroke();
+    drawLeaf(c, r * 0.10, -r * 1.06, Math.max(0.55, r / 42), 1, "#2fa84f");
+  } else if (tier === 5) { /* pomegranate calyx */
+    c.fillStyle = "#8c1430";
+    c.beginPath();
+    c.moveTo(-r * 0.20, -r * 0.88);
+    c.lineTo(-r * 0.24, -r * 1.16); c.lineTo(-r * 0.08, -r * 1.02);
+    c.lineTo(0, -r * 1.22); c.lineTo(r * 0.08, -r * 1.02);
+    c.lineTo(r * 0.24, -r * 1.16); c.lineTo(r * 0.20, -r * 0.88);
+    c.closePath(); c.fill();
+  } else if (tier === 7) { /* coconut eyes */
+    c.fillStyle = "#3a2110";
+    [[-0.20,-0.62],[0.20,-0.62],[0,-0.44]].forEach(function (p) {
+      c.beginPath(); c.arc(p[0] * r, p[1] * r, r * 0.085, 0, Math.PI * 2); c.fill();
+    });
+  } else if (tier === 9) { /* pineapple crown */
+    c.fillStyle = "#1e9e52";
+    for (i = -2; i <= 2; i++) {
+      c.save(); c.translate(i * r * 0.14, -r * 0.96); c.rotate(i * 0.34);
+      c.beginPath();
+      c.moveTo(-r * 0.09, 0); c.quadraticCurveTo(0, -r * 0.55, r * 0.05, -r * 0.62);
+      c.quadraticCurveTo(r * 0.12, -r * 0.3, r * 0.09, 0); c.closePath(); c.fill();
+      c.restore();
+    }
+  } else if (tier === 10) { /* pumpkin stem */
+    c.fillStyle = "#4d7c0f";
+    c.save(); c.translate(0, -r * 0.92); c.rotate(0.18);
+    c.beginPath();
+    c.moveTo(-r * 0.10, 0); c.quadraticCurveTo(-r * 0.05, -r * 0.34, r * 0.10, -r * 0.38);
+    c.lineTo(r * 0.18, -r * 0.26); c.quadraticCurveTo(r * 0.08, -r * 0.12, r * 0.11, 0);
+    c.closePath(); c.fill(); c.restore();
+  }
+
+  /* face */
+  var eyeY = -r * 0.08, eyeDX = r * 0.34, eyeR = Math.max(2.2, r * 0.085);
+  var blink = expr === "blink" ? 0.12 : 1;
+  c.fillStyle = "#2b1a12";
+  [-1, 1].forEach(function (s) {
+    c.beginPath(); c.ellipse(s * eyeDX, eyeY, eyeR, eyeR * 1.25 * blink, 0, 0, Math.PI * 2); c.fill();
+    if (expr !== "blink") {
+      c.fillStyle = "#fff";
+      c.beginPath(); c.arc(s * eyeDX + eyeR * 0.35, eyeY - eyeR * 0.45, eyeR * 0.38, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#2b1a12";
+    }
+  });
+  c.fillStyle = "rgba(255,105,135,.5)";
+  [-1, 1].forEach(function (s) {
+    c.beginPath(); c.ellipse(s * r * 0.56, r * 0.16, r * 0.15, r * 0.09, 0, 0, Math.PI * 2); c.fill();
+  });
+  c.strokeStyle = "#5b2a1a"; c.lineWidth = Math.max(1.8, r * 0.05); c.lineCap = "round";
+  c.beginPath();
+  if (expr === "happy") c.arc(0, r * 0.10, r * 0.20, 0.15 * Math.PI, 0.85 * Math.PI);
+  else if (expr === "worried") c.arc(0, r * 0.42, r * 0.14, 1.15 * Math.PI, 1.85 * Math.PI);
+  else c.arc(0, r * 0.06, r * 0.17, 0.2 * Math.PI, 0.8 * Math.PI);
+  c.stroke();
+}
+
+var SPRITE_SS = 2, SPRITE_BOX = 3.2; /* sprite canvas is 3.2 radii wide */
+var SPRITES = FRUITS.map(function (F, tier) {
+  var byExpr = {};
+  ["normal", "blink", "happy", "worried"].forEach(function (expr) {
+    var size = Math.ceil(F.r * SPRITE_BOX * SPRITE_SS);
+    var cv = document.createElement("canvas");
+    cv.width = size; cv.height = size;
+    var c = cv.getContext("2d");
+    c.translate(size / 2, size / 2);
+    c.scale(SPRITE_SS, SPRITE_SS);
+    drawFruitArt(c, tier, F.r, expr);
+    byExpr[expr] = cv;
+  });
+  return byExpr;
+});
+/* Draw a cached fruit sprite centered at 0,0. Caller sets transform. */
+function drawSprite(c, tier, r, expr) {
+  var size = r * SPRITE_BOX;
+  c.drawImage(SPRITES[tier][expr || "normal"], -size / 2, -size / 2, size, size);
+}
+
+/* Pre-rendered crate interior + walls (cached per wall width) */
+function makeCrateSprites(wallL, wallR) {
+  var SS = 2;
+  var bg = document.createElement("canvas"); bg.width = W * SS; bg.height = H * SS;
+  var c = bg.getContext("2d"); c.scale(SS, SS);
+  var grad = c.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, "#fff7e0"); grad.addColorStop(0.55, "#ffefc4"); grad.addColorStop(1, "#ffe3a3");
+  c.fillStyle = grad; c.fillRect(0, 0, W, H);
+  c.fillStyle = "rgba(244,132,28,.10)";
+  for (var gy = 0; gy < 8; gy++) for (var gx = 0; gx < 6; gx++) {
+    c.beginPath();
+    c.arc(48 + gx * 68 + (gy % 2) * 34, 60 + gy * 72, 13, 0, Math.PI * 2);
+    c.fill();
+  }
+  var fsh = c.createLinearGradient(0, FLOOR - 70, 0, FLOOR);
+  fsh.addColorStop(0, "rgba(120,70,0,0)"); fsh.addColorStop(1, "rgba(120,70,0,.16)");
+  c.fillStyle = fsh; c.fillRect(wallL, FLOOR - 70, wallR - wallL, 70);
+
+  var walls = document.createElement("canvas"); walls.width = W * SS; walls.height = H * SS;
+  var wc = walls.getContext("2d"); wc.scale(SS, SS);
+  function wall(x, y, w, h) {
+    var g2 = wc.createLinearGradient(x, y, x + w, y + h);
+    g2.addColorStop(0, "#b5763a"); g2.addColorStop(0.5, "#9a5f2c"); g2.addColorStop(1, "#7c4a20");
+    wc.fillStyle = g2; wc.fillRect(x, y, w, h);
+    wc.strokeStyle = "rgba(60,32,8,.45)"; wc.lineWidth = 2;
+    var horizontal = w > h, step = 64, i;
+    wc.beginPath();
+    if (horizontal) { for (i = x + step; i < x + w; i += step) { wc.moveTo(i, y); wc.lineTo(i, y + h); } }
+    else { for (i = y + step; i < y + h; i += step) { wc.moveTo(x, i); wc.lineTo(x + w, i); } }
+    wc.stroke();
+    wc.fillStyle = "rgba(255,220,170,.28)";
+    if (horizontal) wc.fillRect(x, y, w, 4); else wc.fillRect(x, y, 4, h);
+    wc.fillStyle = "rgba(50,28,10,.7)";
+    var nx = horizontal ? [x + 16, x + w - 16] : [x + w / 2];
+    var ny = horizontal ? [y + h / 2] : [y + 16, y + h - 16];
+    nx.forEach(function (px) { ny.forEach(function (py) {
+      wc.beginPath(); wc.arc(px, py, 3, 0, Math.PI * 2); wc.fill();
+    }); });
+  }
+  wall(0, 0, wallL, H);
+  wall(wallR, 0, W - wallR, H);
+  wall(0, FLOOR, W, H - FLOOR);
+  return { bg: bg, walls: walls, ss: SS };
+}
+var CRATE_CACHE = {};
+var CRATE = null;
+function crateFor(wallL, wallR) {
+  var key = wallL + "-" + wallR;
+  if (!CRATE_CACHE[key]) CRATE_CACHE[key] = makeCrateSprites(wallL, wallR);
+  return CRATE_CACHE[key];
+}
+CRATE = crateFor(WALL_L, WALL_R);
+
+/* Pre-rendered obstacle + frozen-shell art */
+function makeObstacleSprites() {
+  function sprite(draw) {
+    var cv = document.createElement("canvas");
+    cv.width = 256; cv.height = 256;
+    var c = cv.getContext("2d");
+    c.translate(128, 128);
+    draw(c, 100);
+    return cv;
+  }
+  var ice = sprite(function (c, r) {
+    var g = c.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.15, 0, 0, r * 1.05);
+    g.addColorStop(0, "#eaf9ff"); g.addColorStop(0.55, "#a8dcf5"); g.addColorStop(1, "#5aa7d6");
+    c.fillStyle = g;
+    c.beginPath();
+    var pts = [[-0.82,-0.55],[-0.35,-0.92],[0.3,-0.85],[0.85,-0.45],[0.92,0.25],[0.55,0.85],[-0.15,0.95],[-0.8,0.6],[-0.95,-0.05]];
+    pts.forEach(function (pt, i) {
+      if (i === 0) c.moveTo(pt[0] * r, pt[1] * r); else c.lineTo(pt[0] * r, pt[1] * r);
+    });
+    c.closePath(); c.fill();
+    c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 5; c.lineJoin = "round"; c.stroke();
+    c.strokeStyle = "rgba(40,110,160,.5)"; c.lineWidth = 3.5; c.lineCap = "round";
+    [[-0.5,-0.6,-0.1,-0.1],[-0.1,-0.1,0.35,0.25],[-0.1,-0.1,-0.35,0.45],[0.3,-0.65,0.15,-0.05]].forEach(function (l) {
+      c.beginPath(); c.moveTo(l[0] * r, l[1] * r); c.lineTo(l[2] * r, l[3] * r); c.stroke();
+    });
+    c.fillStyle = "rgba(255,255,255,.8)";
+    c.beginPath(); c.ellipse(-r * 0.38, -r * 0.48, r * 0.22, r * 0.11, -0.6, 0, Math.PI * 2); c.fill();
+  });
+  var stone = sprite(function (c, r) {
+    var g = c.createRadialGradient(-r * 0.35, -r * 0.42, r * 0.15, 0, 0, r * 1.05);
+    g.addColorStop(0, "#c9cfd6"); g.addColorStop(0.55, "#8d97a3"); g.addColorStop(1, "#59636e");
+    c.fillStyle = g;
+    c.beginPath();
+    var pts = [[-0.9,-0.3],[-0.55,-0.8],[0.05,-0.95],[0.65,-0.7],[0.95,-0.1],[0.8,0.6],[0.25,0.92],[-0.5,0.85],[-0.92,0.35]];
+    pts.forEach(function (pt, i) {
+      if (i === 0) c.moveTo(pt[0] * r, pt[1] * r); else c.lineTo(pt[0] * r, pt[1] * r);
+    });
+    c.closePath(); c.fill();
+    c.strokeStyle = "rgba(40,48,56,.55)"; c.lineWidth = 5; c.lineJoin = "round"; c.stroke();
+    c.fillStyle = "rgba(70,80,90,.5)";
+    [[-0.35,0.1,0.16],[0.3,-0.35,0.12],[0.42,0.35,0.18],[-0.05,0.55,0.1]].forEach(function (d) {
+      c.beginPath(); c.arc(d[0] * r, d[1] * r, d[2] * r, 0, Math.PI * 2); c.fill();
+    });
+    c.fillStyle = "rgba(255,255,255,.55)";
+    c.beginPath(); c.ellipse(-r * 0.36, -r * 0.5, r * 0.24, r * 0.11, -0.6, 0, Math.PI * 2); c.fill();
+  });
+  var shell = sprite(function (c, r) {
+    c.fillStyle = "rgba(170,225,250,.42)";
+    c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = "rgba(235,250,255,.95)"; c.lineWidth = 7;
+    c.beginPath(); c.arc(0, 0, r - 4, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 5; c.lineCap = "round";
+    for (var i = 0; i < 6; i++) {
+      var a = i * Math.PI / 3;
+      c.beginPath();
+      c.moveTo(Math.cos(a) * r * 0.18, Math.sin(a) * r * 0.18);
+      c.lineTo(Math.cos(a) * r * 0.52, Math.sin(a) * r * 0.52);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(Math.cos(a) * r * 0.42, Math.sin(a) * r * 0.42);
+      c.lineTo(Math.cos(a + 0.6) * r * 0.58, Math.sin(a + 0.6) * r * 0.58);
+      c.moveTo(Math.cos(a) * r * 0.42, Math.sin(a) * r * 0.42);
+      c.lineTo(Math.cos(a - 0.6) * r * 0.58, Math.sin(a - 0.6) * r * 0.58);
+      c.stroke();
+    }
+    c.fillStyle = "rgba(255,255,255,.75)";
+    c.beginPath(); c.ellipse(-r * 0.4, -r * 0.52, r * 0.2, r * 0.1, -0.6, 0, Math.PI * 2); c.fill();
+  });
+  return { ice: ice, stone: stone, shell: shell };
+}
+var OBSTACLE_ART = makeObstacleSprites();
+function drawObstacleArt(c, type, r) {
+  var size = r * 2.56;
+  c.drawImage(OBSTACLE_ART[type], -size / 2, -size / 2, size, size);
+}
+
+/* ---------------- level flow ---------------- */
+function levelDef() { return LEVELS[level - 1]; }
+function randomDropTier() {
+  var pool = levelDef().pool, total = 0, i;
+  for (i = 0; i < pool.length; i++) total += pool[i][1];
+  var roll = Math.random() * total;
+  for (i = 0; i < pool.length; i++) { roll -= pool[i][1]; if (roll <= 0) return pool[i][0]; }
+  return pool[0][0];
+}
+function makeFruit(tier, x, y, vx, vy) {
+  return {
+    id: nextId++, tier: tier, r: FRUITS[tier].r,
+    x: x, y: y, px: x, py: y, vx: vx || 0, vy: vy || 0,
+    angle: (Math.random() - 0.5) * 0.4, pangle: 0, va: 0,
+    age: 0, pop: 0, squash: 0, danger: 0, dead: false, frozen: false, frozenT: 0,
+    blinkSeed: Math.random() * 10
+  };
+}
+function clampAim() {
+  var r = FRUITS[currentTier].r;
+  aimX = Math.max(WALL_L + r, Math.min(WALL_R - r, aimX));
+}
+function dropY() { return 54 + FRUITS[currentTier].r * 0.55; }
+
+function currentFrozen() { return features.frozen && dropsUsed % 8 === 7; }
+function nextFrozen() { return features.frozen && (dropsUsed + 1) % 8 === 7; }
+function startLevel(n) {
+  level = Math.max(1, Math.min(LEVELS.length, n));
+  features = levelFeatures(level);
+  WALL_L = features.narrow ? 36 : 20;
+  WALL_R = features.narrow ? 384 : 400;
+  LINE_Y = features.highLine ? 154 : 136;
+  CRATE = crateFor(WALL_L, WALL_R);
+  obstacles = [];
+  if (features.ice >= 2) {
+    obstacles.push({ x: WALL_L + 30, y: FLOOR - 28, r: 30, type: "ice", hp: 2 });
+    obstacles.push({ x: WALL_R - 30, y: FLOOR - 28, r: 30, type: "ice", hp: 2 });
+  }
+  if (features.ice >= 3) obstacles.push({ x: W / 2, y: FLOOR - 28, r: 30, type: "ice", hp: 2 });
+  if (features.stone) obstacles.push({ x: WALL_L + 16, y: 438, r: 32, type: "stone", hp: 999 });
+  introTimer = FEATURE_INTRO[level] ? 4.4 : 0;
+  starsEarned = 0;
+  fruits = []; particles = []; floaters = []; squeezeAnims = []; fxParticles = [];
+  score = 0; merges = 0; dropsUsed = 0; maxTierReached = 0;
+  dropsLeft = levelDef().drops;
+  combo = 0; comboTimer = 0; shake = 0; dangerLevel = 0;
+  dropCooldown = 0; aimX = W / 2; finished = false; resultWon = false;
+  endTimer = -1; settleSince = -1; lastDropAt = -99; lastMergeAt = -99;
+  orderRemaining = {}; orderInflight = {}; orderTotal = 0; orderDone = 0;
+  levelDef().order.forEach(function (pair) {
+    orderRemaining[pair[0]] = pair[1];
+    orderInflight[pair[0]] = 0;
+    orderTotal += pair[1];
+    if (pair[0] > maxTierReached) maxTierReached = 0;
+  });
+  currentTier = randomDropTier();
+  nextTier = randomDropTier();
+  clampAim();
+  state = "playing";
+  hideAllOverlays();
+  var rule = ruleSummary(level);
+  document.getElementById("ruleText").textContent = rule;
+  document.getElementById("panelSub").textContent = rule;
+  updateHUD(); updateOrderUI(); drawNext(); drawEvolution();
+  Portal.gameplayStart();
+}
+function hideAllOverlays() {
+  ["pauseMenu", "confirmMenu", "levelsMenu", "resultMenu"].forEach(function (id) {
+    document.getElementById(id).hidden = true;
+  });
+}
+function orderLeftTotal() {
+  var total = 0;
+  for (var t in orderRemaining) total += orderRemaining[t];
+  return total;
+}
+
+function dropFruit() {
+  if (state !== "playing" || finished || dropCooldown > 0 || dropsLeft <= 0) return false;
+  clampAim();
+  var f = makeFruit(currentTier, aimX, dropY(), 0, 30);
+  f.pangle = f.angle;
+  f.frozen = currentFrozen();
+  fruits.push(f);
+  dropsUsed++; dropsLeft--;
+  lastDropAt = timeNow; settleSince = -1;
+  dropCooldown = 0.42;
+  tutorialDone = true;
+  currentTier = nextTier;
+  nextTier = randomDropTier();
+  clampAim();
+  updateHUD(); drawNext();
+  SFX.drop();
+  return true;
+}
+function burst(x, y, tier, count, power) {
+  count = Math.max(4, Math.round(count * (qualityTier === 0 ? 0.62 : qualityTier === 1 ? 0.42 : 0.26)));
+  var F = FRUITS[tier];
+  var colors = [F.c[0], F.c[1], "#ffffff", "#ffd23e"];
+  for (var i = 0; i < count; i++) {
+    var a = Math.random() * Math.PI * 2;
+    var sp = (0.3 + Math.random() * 0.9) * (power || 240);
+    particles.push({
+      x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 90,
+      r: 2.5 + Math.random() * 5, life: 0, maxLife: 0.45 + Math.random() * 0.5,
+      color: colors[i % colors.length], star: Math.random() < 0.25
+    });
+  }
+  if (particles.length > 170) particles.splice(0, particles.length - 170);
+}
+function addFloater(x, y, text, color, size) {
+  floaters.push({ x: x, y: y, text: text, color: color || "#fff", size: Math.max(24, size || 24), life: 0 });
+}
+function addScore(n, x, y, big) {
+  if (finished) return;
+  score += n;
+  if (score > best) { best = score; saveBest(); }
+  updateHUD();
+  if (x !== undefined) addFloater(x, y, "+" + n, big ? "#ffd23e" : "#ffffff", big ? 32 : 25);
+}
+
+/* ---------------- squeeze animation into the juice cup ---------------- */
+function visibleCup() {
+  var wraps = document.querySelectorAll("[data-cup-wrap]");
+  for (var i = 0; i < wraps.length; i++) {
+    if (wraps[i].offsetParent !== null) return wraps[i];
+  }
+  return wraps[0];
+}
+function startSqueeze(tier, logicalX, logicalY) {
+  var rect = canvas.getBoundingClientRect();
+  var sx = rect.left + logicalX / W * rect.width;
+  var sy = rect.top + logicalY / H * rect.height;
+  var cup = visibleCup();
+  var tx = window.innerWidth / 2, ty = 40;
+  if (cup) {
+    var cr = cup.getBoundingClientRect();
+    tx = cr.left + cr.width / 2; ty = cr.top + cr.height * 0.35;
+  }
+  squeezeAnims.push({
+    tier: tier, x: sx, y: sy, tx: tx, ty: ty,
+    cx: (sx + tx) / 2, cy: Math.min(sy, ty) - 110,
+    startR: FRUITS[tier].r / W * rect.width,
+    t: 0, dur: 0.72, angle: 0
+  });
+  orderInflight[tier] = (orderInflight[tier] || 0) + 1;
+}
+function updateSqueeze(dt) {
+  for (var i = squeezeAnims.length - 1; i >= 0; i--) {
+    var s = squeezeAnims[i];
+    s.t += dt;
+    s.angle += dt * 7;
+    if (s.t >= s.dur) {
+      squeezeAnims.splice(i, 1);
+      orderInflight[s.tier] = Math.max(0, (orderInflight[s.tier] || 1) - 1);
+      orderDone = Math.min(orderTotal, orderDone + 1);
+      splashAt(s.tx, s.ty, s.tier);
+      pulseCup();
+      updateOrderUI();
+      SFX.squeeze();
+      if (finished && resultWon && squeezeAnims.length === 0 && endTimer < 0) endTimer = 0.5;
+    }
+  }
+  for (var j = fxParticles.length - 1; j >= 0; j--) {
+    var p = fxParticles[j];
+    p.life += dt;
+    if (p.life >= p.maxLife) { fxParticles.splice(j, 1); continue; }
+    p.vy += 900 * dt; p.vx *= (1 - 1.8 * dt);
+    p.x += p.vx * dt; p.y += p.vy * dt;
+  }
+}
+function splashAt(x, y, tier) {
+  var F = FRUITS[tier];
+  var colors = [F.c[0], F.c[1], "#ffffff"];
+  for (var i = 0; i < 30; i++) {
+    var a = -Math.PI / 2 + (Math.random() - 0.5) * 2.1;
+    var sp = 90 + Math.random() * 260;
+    fxParticles.push({
+      x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      r: 2 + Math.random() * 4.5, life: 0, maxLife: 0.4 + Math.random() * 0.45,
+      color: colors[i % colors.length]
+    });
+  }
+}
+function pulseCup() {
+  var cup = visibleCup();
+  if (!cup) return;
+  cup.classList.remove("pulse");
+  void cup.offsetWidth;
+  cup.classList.add("pulse");
+}
+function drawFx() {
+  var active = squeezeAnims.length > 0 || fxParticles.length > 0;
+  if (!active && !fxWasActive) return;
+  fxWasActive = active;
+  fx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  if (!active) return;
+  var i, s, p;
+  for (i = 0; i < squeezeAnims.length; i++) {
+    s = squeezeAnims[i];
+    var t = Math.min(1, s.t / s.dur);
+    var e = t * t * (3 - 2 * t);
+    var x = (1 - e) * (1 - e) * s.x + 2 * (1 - e) * e * s.cx + e * e * s.tx;
+    var y = (1 - e) * (1 - e) * s.y + 2 * (1 - e) * e * s.cy + e * e * s.ty;
+    var r = s.startR * (1 - e * 0.72) * (1 + Math.sin(t * Math.PI) * 0.12);
+    fx.save();
+    fx.translate(x, y);
+    fx.rotate(s.angle);
+    fx.scale(1 + Math.sin(t * Math.PI * 4) * 0.10, 1 - Math.sin(t * Math.PI * 4) * 0.10);
+    drawSprite(fx, s.tier, r, "happy");
+    fx.restore();
+    /* juice trail droplets */
+    if (Math.random() < 0.75) {
+      fxParticles.push({
+        x: x + (Math.random() - 0.5) * r, y: y + r * 0.5,
+        vx: (Math.random() - 0.5) * 40, vy: 60 + Math.random() * 80,
+        r: 2 + Math.random() * 3.5, life: 0, maxLife: 0.35 + Math.random() * 0.3,
+        color: FRUITS[s.tier].c[1]
+      });
+    }
+  }
+  for (i = 0; i < fxParticles.length; i++) {
+    p = fxParticles[i];
+    fx.globalAlpha = Math.max(0, 1 - p.life / p.maxLife);
+    fx.fillStyle = p.color;
+    fx.beginPath(); fx.arc(p.x, p.y, p.r, 0, Math.PI * 2); fx.fill();
+  }
+  fx.globalAlpha = 1;
+}
+
+/* ---------------- physics (fixed steps, interpolated render) ---------------- */
+function stepPhysics(dt) {
+  var i, j, f;
+  for (i = 0; i < fruits.length; i++) {
+    f = fruits[i];
+    f.px = f.x; f.py = f.y; f.pangle = f.angle;
+  }
+  for (i = 0; i < fruits.length; i++) {
+    f = fruits[i];
+    f.age += dt;
+    if (f.frozen) { f.frozenT += dt; if (f.frozenT > 10) f.frozen = false; }
+    f.vy += GRAV * dt;
+    f.vx *= (1 - 0.12 * dt); f.vy *= (1 - 0.02 * dt);
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    f.angle += f.va * dt;
+    f.va *= (1 - 2.2 * dt);
+    if (f.pop > 0) f.pop = Math.max(0, f.pop - dt * 3.2);
+    if (f.squash !== 0) f.squash *= Math.pow(0.0001, dt);
+    if (Math.abs(f.squash) < 0.004) f.squash = 0;
+
+    if (f.x - f.r < WALL_L) { f.x = WALL_L + f.r; if (f.vx < 0) { if (f.vx < -260) SFX.thud(0.12); f.vx = -f.vx * 0.28; } }
+    if (f.x + f.r > WALL_R) { f.x = WALL_R - f.r; if (f.vx > 0) { if (f.vx > 260) SFX.thud(0.12); f.vx = -f.vx * 0.28; } }
+    if (f.y + f.r > FLOOR) {
+      f.y = FLOOR - f.r;
+      if (f.vy > 0) {
+        if (f.vy > 340) { SFX.thud(Math.min(0.3, f.vy / 2600)); f.squash = Math.min(0.20, f.vy / 5200); }
+        f.vy = f.vy > 130 ? -f.vy * 0.22 : 0;
+      }
+      f.vx *= (1 - 6 * dt);
+      f.va = f.vx / Math.max(10, f.r);
+    }
+  }
+  for (var pass = 0; pass < 2; pass++) {
+    for (i = 0; i < fruits.length; i++) {
+      for (j = i + 1; j < fruits.length; j++) {
+        var a = fruits[i], b = fruits[j];
+        if (a.dead || b.dead) continue;
+        var dx = b.x - a.x;
+        if (dx > a.r + b.r || dx < -(a.r + b.r)) continue;
+        var dy = b.y - a.y;
+        if (dy > a.r + b.r || dy < -(a.r + b.r)) continue;
+        var minD = a.r + b.r;
+        var d2 = dx * dx + dy * dy;
+        if (d2 >= minD * minD) continue;
+        if (d2 === 0) { b.x += 0.6; continue; }
+        var d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+        var overlap = minD - d;
+        var ma = a.r * a.r, mb = b.r * b.r, mt = ma + mb;
+        a.x -= nx * overlap * (mb / mt); a.y -= ny * overlap * (mb / mt);
+        b.x += nx * overlap * (ma / mt); b.y += ny * overlap * (ma / mt);
+        var rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+        var vn = rvx * nx + rvy * ny;
+        if (vn < 0) {
+          var rest = vn < -220 ? 0.24 : 0.02;
+          var imp = -(1 + rest) * vn / (1 / ma + 1 / mb);
+          a.vx -= imp * nx / ma; a.vy -= imp * ny / ma;
+          b.vx += imp * nx / mb; b.vy += imp * ny / mb;
+          if (vn < -420) SFX.thud(Math.min(0.3, -vn / 3000));
+          var tx = -ny, ty = nx;
+          var vt = rvx * tx + rvy * ty;
+          var fImp = -vt * 0.16 / (1 / ma + 1 / mb);
+          a.vx -= fImp * tx / ma; a.vy -= fImp * ty / ma;
+          b.vx += fImp * tx / mb; b.vy += fImp * ty / mb;
+          a.va -= vt / Math.max(12, a.r) * 0.25;
+          b.va -= vt / Math.max(12, b.r) * 0.25;
+        }
+      }
+    }
+    for (i = 0; i < fruits.length; i++) {
+      f = fruits[i];
+      for (var oi = 0; oi < obstacles.length; oi++) {
+        var o = obstacles[oi];
+        var odx = f.x - o.x, ody = f.y - o.y;
+        var omin = f.r + o.r, od2 = odx * odx + ody * ody;
+        if (od2 >= omin * omin || od2 === 0) continue;
+        var od = Math.sqrt(od2), onx = odx / od, ony = ody / od;
+        f.x = o.x + onx * omin; f.y = o.y + ony * omin;
+        var ovn = f.vx * onx + f.vy * ony;
+        if (ovn < 0) {
+          if (ovn < -340) { SFX.thud(0.14); f.squash = Math.min(0.16, -ovn / 5200); }
+          f.vx -= 1.22 * ovn * onx; f.vy -= 1.22 * ovn * ony;
+          f.vx *= 0.92;
+        }
+      }
+      f.x = Math.max(WALL_L + f.r, Math.min(WALL_R - f.r, f.x));
+      if (f.y + f.r > FLOOR) f.y = FLOOR - f.r;
+    }
+  }
+  checkMerges();
+}
+function checkMerges() {
+  if (finished) return;
+  for (var i = 0; i < fruits.length; i++) {
+    var a = fruits[i];
+    if (a.dead || a.age < 0.06 || a.frozen) continue;
+    for (var j = i + 1; j < fruits.length; j++) {
+      var b = fruits[j];
+      if (b.dead || b.tier !== a.tier || b.age < 0.06 || b.frozen) continue;
+      var dx = b.x - a.x, dy = b.y - a.y;
+      var minD = a.r + b.r + 1.5;
+      if (dx * dx + dy * dy <= minD * minD) {
+        mergePair(a, b);
+        break;
+      }
+    }
+    if (finished) break;
+  }
+  fruits = fruits.filter(function (f) { return !f.dead; });
+}
+function mergePair(a, b) {
+  a.dead = true; b.dead = true;
+  merges++;
+  lastMergeAt = timeNow; settleSince = -1;
+  combo = comboTimer > 0 ? combo + 1 : 1;
+  comboTimer = 1.25;
+  var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  for (var fi = 0; fi < fruits.length; fi++) {
+    var ff = fruits[fi];
+    if (ff.frozen && !ff.dead) {
+      var fdx = ff.x - mx, fdy = ff.y - my, fr = ff.r + 95;
+      if (fdx * fdx + fdy * fdy < fr * fr) {
+        ff.frozen = false; ff.frozenT = 0;
+        addFloater(ff.x, ff.y - ff.r - 10, "THAWED!", "#3d9bd6", 25);
+      }
+    }
+  }
+  for (var oi2 = obstacles.length - 1; oi2 >= 0; oi2--) {
+    var ob = obstacles[oi2];
+    if (ob.type !== "ice") continue;
+    var odx2 = ob.x - mx, ody2 = ob.y - my, orad = ob.r + 125;
+    if (odx2 * odx2 + ody2 * ody2 < orad * orad) {
+      ob.hp--;
+      burst(ob.x, ob.y, 0, 16, 200);
+      if (ob.hp <= 0) {
+        obstacles.splice(oi2, 1);
+        addScore(40, ob.x, ob.y - ob.r - 8, false);
+        addFloater(ob.x, ob.y - ob.r - 34, "ICE MELTED!", "#3d9bd6", 25);
+        SFX.squeeze();
+      } else {
+        addFloater(ob.x, ob.y - ob.r - 10, "CRACK!", "#3d9bd6", 24);
+      }
+    }
+  }
+  var mult = 1 + Math.min(combo - 1, 4) * 0.5;
+  if (a.tier >= MAX_TIER) {
+    addScore(Math.round(2400 * mult), mx, my - 20, true);
+    addFloater(mx, my + 28, "MEGA PUMPKIN!", "#ffd23e", 32);
+    burst(mx, my, MAX_TIER, 64, 430);
+    shake = Math.min(14, shake + 9);
+    SFX.win();
+    return;
+  }
+  var nt = a.tier + 1;
+  if (nt > maxTierReached) { maxTierReached = nt; drawEvolution(); }
+  var pts = Math.round(FRUITS[nt].pts * mult);
+
+  if ((orderRemaining[nt] || 0) > 0) {
+    /* Ordered fruit: squeeze it into the cup instead of leaving it in the crate. */
+    orderRemaining[nt]--;
+    var squeezePts = pts + Math.round(FRUITS[nt].pts * 0.5);
+    addScore(squeezePts, mx, my - FRUITS[nt].r - 8, true);
+    addFloater(mx, my + FRUITS[nt].r * 0.4, "SQUEEZED!", "#ff9f1c", 28);
+    if (combo >= 2) addFloater(mx, my + FRUITS[nt].r + 22, "COMBO x" + combo + "!", "#ff9f1c", 26);
+    burst(mx, my, nt, 26 + nt * 3, 260 + nt * 16);
+    startSqueeze(nt, mx, my);
+    updateOrderUI();
+    if (orderLeftTotal() === 0) winLevel();
+    return;
+  }
+
+  var nf = makeFruit(nt, mx, my, (a.vx + b.vx) / 2, (a.vy + b.vy) / 2 - 60);
+  nf.pop = 1; nf.age = 0.07; nf.pangle = nf.angle;
+  nf.x = Math.max(WALL_L + nf.r, Math.min(WALL_R - nf.r, nf.x));
+  if (nf.y + nf.r > FLOOR) nf.y = FLOOR - nf.r;
+  nf.px = nf.x; nf.py = nf.y;
+  fruits.push(nf);
+  addScore(pts, mx, my - nf.r - 6, nt >= 7);
+  if (combo >= 2) addFloater(mx, my + nf.r + 20, "COMBO x" + combo + "!", "#ff9f1c", 26);
+  burst(mx, my, nt, 14 + nt * 3, 210 + nt * 16);
+  if (nt >= 7) shake = Math.min(9, shake + nt * 0.55);
+  SFX.merge(nt, combo);
+}
+
+/* ---------------- win / lose ---------------- */
+function freezeGame() {
+  finished = true;
+  accumulator = 0;
+  renderAlpha = 1;
+  dropCooldown = 0;
+  combo = 0; comboTimer = 0;
+}
+function winLevel() {
+  if (finished) return;
+  starsEarned = starsFor(dropsLeft, levelDef().drops);
+  if (starsEarned > (levelStars[level - 1] || 0)) {
+    levelStars[level - 1] = starsEarned;
+    saveStars();
+  }
+  var bonus = dropsLeft * 25 + level * 100;
+  score += bonus;
+  if (score > best) best = score;
+  saveBest();
+  if (level < LEVELS.length) unlocked = Math.max(unlocked, level + 1);
+  saveUnlocked();
+  resultWon = true;
+  freezeGame();
+  state = "ending";
+  endTimer = squeezeAnims.length ? -1 : 0.65;
+  updateHUD();
+  Portal.happyMoment();
+  SFX.win();
+}
+function loseLevel(reason) {
+  if (finished) return;
+  resultWon = false;
+  freezeGame();
+  state = "ending";
+  endTimer = 0.75;
+  document.getElementById("resultMessage").textContent = reason;
+  Portal.sadMoment();
+  SFX.lose();
+}
+function showResult() {
+  state = "result";
+  Portal.gameplayStop();
+  hideAllOverlays();
+  document.getElementById("resultEyebrow").textContent =
+    "Squeeze Bar: Fruit Merge • Level " + level;
+  document.getElementById("resultTitle").textContent = resultWon
+    ? (level >= LEVELS.length ? "All 30 levels squeezed!" : "Order complete!")
+    : "Out of juice!";
+  var starsRow = document.getElementById("resultStars");
+  starsRow.innerHTML = "";
+  starsRow.style.display = resultWon ? "flex" : "none";
+  if (resultWon) {
+    starsRow.setAttribute("aria-label", starsEarned + (starsEarned === 1 ? " star" : " stars") + " earned");
+    for (var si = 0; si < 3; si++) {
+      var star = document.createElement("span");
+      star.className = "star" + (si < starsEarned ? " earned" : "");
+      star.textContent = "★";
+      starsRow.appendChild(star);
+    }
+    var th = starThresholds(levelDef().drops);
+    var starHint = starsEarned >= 3
+      ? "Perfect squeeze — 3 stars!"
+      : "Finish with " + (starsEarned === 2 ? th.three : th.two) + " or more drops left for " +
+        (starsEarned + 1) + " stars.";
+    document.getElementById("resultMessage").textContent = (level >= LEVELS.length
+      ? "You finished every juice order. Fresh work! "
+      : "Fresh juice, served. Level " + (level + 1) + " is unlocked. ") + starHint;
+  }
+  document.getElementById("resultScore").textContent = fmt(score);
+  document.getElementById("resultStats").textContent =
+    "Best " + fmt(best) + " • " + dropsUsed + (dropsUsed === 1 ? " drop" : " drops") +
+    " • " + merges + (merges === 1 ? " merge" : " merges") +
+    (resultWon ? " • " + dropsLeft + (dropsLeft === 1 ? " drop" : " drops") + " left" : "");
+  var primary = document.getElementById("resultPrimaryBtn");
+  primary.textContent = resultWon
+    ? (level >= LEVELS.length ? "↻ REPLAY LEVEL 30" : "NEXT LEVEL ▶")
+    : "↻ RETRY LEVEL";
+  /* The primary button already retries on a loss (and replays level 30),
+     so the secondary Retry would be a duplicate there. */
+  var showRetry = resultWon && level < LEVELS.length;
+  document.getElementById("resultRetryBtn").style.display = showRetry ? "" : "none";
+  document.getElementById("resultSecondaryRow").className = "btnRow" + (showRetry ? "" : " single");
+  document.getElementById("resultMenu").hidden = false;
+}
+function updateDanger(dt) {
+  dangerLevel = 0;
+  var over = false;
+  for (var i = 0; i < fruits.length; i++) {
+    var f = fruits[i];
+    var above = (f.y - f.r < LINE_Y) && f.age > 1.5;
+    if (above) {
+      f.danger += dt;
+      if (f.danger > dangerLevel) dangerLevel = f.danger;
+      if (f.danger > 2.0) over = true;
+    } else {
+      f.danger = Math.max(0, f.danger - dt * 2.5);
+    }
+  }
+  if (dangerLevel > 0.25 && state === "playing" && !finished) {
+    warnTick -= dt;
+    if (warnTick <= 0) { SFX.warn(); warnTick = Math.max(0.22, 0.65 - dangerLevel * 0.22); }
+  }
+  if (over && state === "playing" && !finished) {
+    loseLevel("The pile stayed over the line and the crate overflowed.");
+  }
+}
+function updateOutOfDrops() {
+  if (finished || dropsLeft > 0 || squeezeAnims.length > 0) return;
+  if (timeNow - lastDropAt < 0.9 || timeNow - lastMergeAt < 0.9) { settleSince = -1; return; }
+  var calm = true;
+  for (var i = 0; i < fruits.length; i++) {
+    var f = fruits[i];
+    if (Math.abs(f.vx) + Math.abs(f.vy) > 85) { calm = false; break; }
+  }
+  if (calm) {
+    if (settleSince < 0) settleSince = timeNow;
+    if (timeNow - settleSince > 0.7) {
+      loseLevel("You ran out of drops before the order was complete.");
+    }
+  } else {
+    settleSince = -1;
+    if (timeNow - lastDropAt > 4.5 && timeNow - lastMergeAt > 2.5) {
+      loseLevel("You ran out of drops before the order was complete.");
+    }
+  }
+}
+
+/* ---------------- HUD / order / previews ---------------- */
+var hudCache = {};
+function setAll(selector, text) {
+  if (hudCache[selector] === text) return;
+  hudCache[selector] = text;
+  var els = document.querySelectorAll(selector);
+  for (var i = 0; i < els.length; i++) els[i].textContent = text;
+}
+/* Shrink Score/Best type just enough that 999,999 always fits its box. */
+function fitStatValues() {
+  var els = document.querySelectorAll("[data-score], [data-best]");
+  els.forEach(function (el) {
+    var box = el.parentElement;
+    if (!box || box.clientWidth < 10) return;
+    var base = box.classList.contains("sideStat") ? 25 : 17;
+    var text = el.textContent || "0";
+    var units = 0;
+    for (var i = 0; i < text.length; i++) units += text[i] === "," ? 0.36 : 0.64;
+    var inner = box.clientWidth - 12;
+    var size = Math.min(base, Math.floor(inner / Math.max(1, units)));
+    size = Math.max(12, size);
+    var px = size + "px";
+    if (el.style.fontSize !== px) el.style.fontSize = px;
+  });
+}
+function updateHUD() {
+  setAll("[data-score]", fmt(score));
+  setAll("[data-best]", fmt(Math.max(best, score)));
+  setAll("[data-level]", String(level));
+  setAll("[data-drops]", String(dropsLeft));
+  setAll("[data-drops-label]", dropsLeft + (dropsLeft === 1 ? " drop left" : " drops left"));
+  setAll("[data-next-name]", FRUITS[nextTier].name + (nextFrozen() ? " (frozen)" : ""));
+  fitStatValues();
+  fitNextNames();
+}
+function fitNextNames() {
+  document.querySelectorAll(".nextName").forEach(function (el) {
+    if (el.clientWidth < 10) return;
+    el.style.fontSize = "15px";
+    var size = 15;
+    while (el.scrollWidth > el.clientWidth && size > 12) {
+      size -= 0.5;
+      el.style.fontSize = size + "px";
+    }
+  });
+}
+/* Order fruit names stay on one line: shrink type (never below 12px)
+   instead of breaking a word. Layout gives them room at 360px wide. */
+function fitOrderNames() {
+  document.querySelectorAll(".fruitName").forEach(function (el) {
+    var item = el.closest(".orderItem");
+    if (!item || item.clientWidth < 10) return;
+    var base = item.closest("#rightPanel") ? 14 : 12;
+    el.style.fontSize = base + "px";
+    var size = base;
+    while (el.scrollWidth > el.clientWidth && size > 12) {
+      size -= 0.5;
+      el.style.fontSize = size + "px";
+    }
+  });
+}
+function updateOrderUI() {
+  var containers = document.querySelectorAll("[data-order-items]");
+  containers.forEach(function (box) {
+    box.innerHTML = "";
+    levelDef().order.forEach(function (pair) {
+      var tier = pair[0];
+      var left = (orderRemaining[tier] || 0) + (orderInflight[tier] || 0);
+      var item = document.createElement("div");
+      item.className = "orderItem" + (left === 0 ? " done" : "");
+      item.setAttribute("aria-label", FRUITS[tier].name + ": " + left + " left");
+      var icon = document.createElement("canvas");
+      icon.width = 92; icon.height = 92;
+      var ic = icon.getContext("2d");
+      ic.translate(46, 48);
+      drawSprite(ic, tier, 30, left === 0 ? "happy" : "normal");
+      var text = document.createElement("span");
+      text.className = "orderText";
+      var name = document.createElement("span");
+      name.className = "fruitName";
+      name.textContent = FRUITS[tier].name;
+      var count = document.createElement("span");
+      count.className = "fruitCount";
+      count.textContent = left === 0 ? "✓ Done" : "× " + left + " left";
+      text.appendChild(name);
+      text.appendChild(count);
+      item.appendChild(icon);
+      item.appendChild(text);
+      box.appendChild(item);
+    });
+  });
+  fitOrderNames();
+  var pct = orderTotal ? Math.round(orderDone / orderTotal * 100) : 0;
+  var fills = document.querySelectorAll("[data-cup-fill]");
+  for (var i = 0; i < fills.length; i++) fills[i].style.height = pct + "%";
+}
+function drawNext() {
+  var canvases = document.querySelectorAll(".nextCanvas");
+  canvases.forEach(function (cv) {
+    var c = cv.getContext("2d");
+    c.clearRect(0, 0, 92, 92);
+    c.save(); c.translate(46, 48);
+    var nr = Math.min(31, 13 + FRUITS[nextTier].r * 0.30);
+    drawSprite(c, nextTier, nr, "normal");
+    if (nextFrozen()) drawObstacleArt(c, "shell", nr * 1.02);
+    c.restore();
+  });
+  updateHUD();
+}
+function drawEvolution() {
+  var ec = document.getElementById("evoCanvas");
+  if (ec.offsetParent !== null || ec.clientWidth > 0) {
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var wCss = ec.clientWidth || 340, hCss = 44;
+    ec.width = Math.round(wCss * dpr); ec.height = Math.round(hCss * dpr);
+    var c = ec.getContext("2d");
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, wCss, hCss);
+    var slot = wCss / FRUITS.length;
+    for (var i = 0; i < FRUITS.length; i++) {
+      c.save();
+      c.globalAlpha = i <= maxTierReached ? 1 : 0.42;
+      c.translate(slot * (i + 0.5), hCss / 2 + 2);
+      drawSprite(c, i, Math.min(slot * 0.40, 7 + i * 1.15), "normal");
+      c.restore();
+      if (i < FRUITS.length - 1) {
+        c.fillStyle = "#8fb598"; c.font = "900 12px system-ui, sans-serif";
+        c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText("›", slot * (i + 1), hCss / 2 + 2);
+      }
+    }
+  }
+  var chain = document.getElementById("chainCanvas");
+  var cw = chain.clientWidth || 168, ch = chain.clientHeight || 150;
+  chain.width = Math.round(cw * 2); chain.height = Math.round(ch * 2);
+  var sc = chain.getContext("2d");
+  sc.setTransform(2, 0, 0, 2, 0, 0);
+  sc.clearRect(0, 0, cw, ch);
+  if (ch >= 240) {
+    /* Tall panel: one named row per fruit, nothing clipped. */
+    var rowH = ch / FRUITS.length;
+    for (var k = 0; k < FRUITS.length; k++) {
+      var y = rowH * (k + 0.5);
+      sc.save();
+      sc.globalAlpha = k <= maxTierReached ? 1 : 0.48;
+      sc.translate(17, y);
+      drawSprite(sc, k, Math.min(13, rowH / 2 - 2), "normal");
+      sc.restore();
+      sc.fillStyle = "#3c5a44"; sc.font = "700 13px system-ui, sans-serif";
+      sc.textAlign = "left"; sc.textBaseline = "middle";
+      sc.fillText(FRUITS[k].name, 38, y);
+    }
+  } else {
+    /* Short landscape panel: icon chain in two rows, no squeezed names. */
+    var cols = 6, cellW = cw / cols, cellH = ch / 2;
+    for (var m = 0; m < FRUITS.length; m++) {
+      var cx = cellW * ((m % cols) + 0.5), cy = cellH * (Math.floor(m / cols) + 0.5);
+      sc.save();
+      sc.globalAlpha = m <= maxTierReached ? 1 : 0.48;
+      sc.translate(cx, cy);
+      /* Sprite box is 3.2 radii wide, so 0.30 keeps the whole fruit,
+         stem and leaf included, inside its cell and the panel. */
+      drawSprite(sc, m, Math.min(cellW, cellH) * 0.30, "normal");
+      sc.restore();
+      if (m < FRUITS.length - 1 && (m + 1) % cols !== 0) {
+        sc.fillStyle = "#8fb598"; sc.font = "900 12px system-ui, sans-serif";
+        sc.textAlign = "center"; sc.textBaseline = "middle";
+        sc.fillText("›", cellW * ((m % cols) + 1), cy);
+      }
+    }
+  }
+}
+
+/* ---------------- tutorial finger (level 1, before first drop) ---------------- */
+function tutorialPose() {
+  var cycle = 2.8;
+  var t = tutorialTime % cycle;
+  var x = W / 2, press = 0, fingerAlpha = 1, ghostY = dropY(), ghostAlpha = 0;
+  if (t < 0.35) {
+    x = W / 2 - 92;
+    press = t / 0.35;
+    fingerAlpha = press;
+  } else if (t < 1.55) {
+    var p = (t - 0.35) / 1.2;
+    var e = p * p * (3 - 2 * p);
+    x = W / 2 - 92 + e * 184;
+    press = 1;
+  } else if (t < 1.9) {
+    x = W / 2 + 92;
+    press = 1 - (t - 1.55) / 0.35;
+  } else if (t < 2.55) {
+    x = W / 2 + 92;
+    fingerAlpha = Math.max(0, 1 - (t - 1.9) / 0.25);
+    var fp = (t - 1.9) / 0.65;
+    ghostY = dropY() + fp * fp * 330;
+    ghostAlpha = 0.85 * (1 - fp * 0.55);
+  } else {
+    x = W / 2 - 92;
+    fingerAlpha = 0;
+    ghostAlpha = 0;
+  }
+  return { x: x, press: press, fingerAlpha: fingerAlpha, ghostY: ghostY, ghostAlpha: ghostAlpha, t: t };
+}
+function drawFinger(x, y, press, alpha) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y + (1 - press) * 16);
+  ctx.rotate(-0.18);
+  ctx.scale(0.78, 0.78);
+  ctx.fillStyle = "rgba(0,0,0,.18)";
+  ctx.beginPath(); ctx.ellipse(5, 58, 34, 12, 0, 0, Math.PI * 2); ctx.fill();
+  /* palm + curled fingers */
+  ctx.fillStyle = "#f2b98a";
+  ctx.strokeStyle = "rgba(120,66,28,.55)";
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(8, 48, 31, 34, 0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  [-16, 2, 19].forEach(function (ox, idx) {
+    ctx.beginPath();
+    ctx.ellipse(ox + 8, 25 + idx * 4, 10, 16, 0.35, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  });
+  /* pointing finger */
+  ctx.beginPath();
+  ctx.moveTo(-13, 34);
+  ctx.quadraticCurveTo(-17, -28, -8, -48);
+  ctx.quadraticCurveTo(-2, -60, 7, -55);
+  ctx.quadraticCurveTo(15, -50, 13, -30);
+  ctx.quadraticCurveTo(11, 8, 16, 34);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
+  /* nail */
+  ctx.fillStyle = "rgba(255,235,220,.9)";
+  ctx.beginPath(); ctx.ellipse(0, -47, 6.5, 9, 0.08, 0, Math.PI * 2); ctx.fill();
+  /* thumb */
+  ctx.fillStyle = "#f2b98a";
+  ctx.beginPath(); ctx.ellipse(-25, 43, 11, 22, 0.75, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  if (press > 0.75) {
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.strokeStyle = "#1c8a5a"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(x - 4, y - 52, 20 + Math.sin(timeNow * 8) * 3, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/* ---------------- rendering ---------------- */
+function render() {
+  ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.save();
+  if (shake > 0.2) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  ctx.drawImage(CRATE.bg, 0, 0, W, H);
+  for (var obi = 0; obi < obstacles.length; obi++) {
+    var ob = obstacles[obi];
+    ctx.save();
+    ctx.translate(ob.x, ob.y);
+    drawObstacleArt(ctx, ob.type, ob.r);
+    if (ob.type === "ice" && ob.hp === 1) {
+      ctx.strokeStyle = "rgba(30,90,140,.75)"; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-ob.r * 0.6, -ob.r * 0.5); ctx.lineTo(-ob.r * 0.1, 0); ctx.lineTo(ob.r * 0.45, ob.r * 0.4);
+      ctx.moveTo(-ob.r * 0.1, 0); ctx.lineTo(-ob.r * 0.4, ob.r * 0.55);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  var showTutorial = level === 1 && !tutorialDone && dropsUsed === 0 && state === "playing";
+  var pose = showTutorial ? tutorialPose() : null;
+  if (pose && pose.t < 1.9) aimX = pose.x;
+  if (pose && pose.t >= 2.55) aimX = W / 2 - 92;
+
+  if (state === "playing" && !finished && dropCooldown <= 0 && dropsLeft > 0) {
+    var r = FRUITS[currentTier].r;
+    ctx.strokeStyle = "rgba(28,107,67,.35)";
+    ctx.lineWidth = 3; ctx.setLineDash([2, 11]); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(aimX, dropY() + r + 8); ctx.lineTo(aimX, FLOOR - 4); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  var dangerPulse = dangerLevel > 0.05 ? (0.65 + 0.35 * Math.sin(timeNow * 14)) : 0;
+  ctx.strokeStyle = dangerLevel > 0.05
+    ? "rgba(230,30,50," + dangerPulse.toFixed(2) + ")"
+    : "rgba(230,30,50,.45)";
+  ctx.lineWidth = dangerLevel > 0.05 ? 4 : 3;
+  ctx.setLineDash([12, 9]);
+  ctx.beginPath(); ctx.moveTo(WALL_L, LINE_Y); ctx.lineTo(WALL_R, LINE_Y); ctx.stroke();
+  ctx.setLineDash([]);
+  if (dangerLevel > 0.25 && !finished) {
+    ctx.fillStyle = "rgba(230,30,50," + dangerPulse.toFixed(2) + ")";
+    ctx.font = "900 24px system-ui, sans-serif";
+    ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    ctx.fillText("⚠ DANGER!", W / 2, LINE_Y - 6);
+  }
+
+  var alpha = (state === "playing" && !finished) ? renderAlpha : 1;
+  for (var pass = 0; pass < 2; pass++) {
+  for (var i = 0; i < fruits.length; i++) {
+    var f = fruits[i];
+    if ((pass === 0) !== (f.r >= 55)) continue;
+    var ix = f.px + (f.x - f.px) * alpha;
+    var iy = f.py + (f.y - f.py) * alpha;
+    var ia = f.pangle + (f.angle - f.pangle) * alpha;
+    if (qualityTier < 2) {
+      ctx.fillStyle = "rgba(90,50,0,.14)";
+      ctx.beginPath();
+      ctx.ellipse(ix, Math.min(FLOOR + 6, iy + f.r + 5), f.r * 0.82, Math.max(4, f.r * 0.16), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    var popScale = 1 + Math.sin(Math.min(1, f.pop) * Math.PI) * 0.22;
+    var blink = ((timeNow + f.blinkSeed) % 3.7) < 0.11;
+    var expr = f.danger > 0.25 ? "worried" : (f.pop > 0.55 ? "happy" : (blink ? "blink" : "normal"));
+    ctx.save();
+    ctx.translate(ix, iy);
+    ctx.rotate(ia);
+    ctx.scale(1 + f.squash, 1 - f.squash);
+    drawSprite(ctx, f.tier, f.r * popScale, expr);
+    if (f.frozen) drawObstacleArt(ctx, "shell", f.r * popScale * 1.02);
+    ctx.restore();
+  }
+  }
+
+  if (pose && pose.ghostAlpha > 0) {
+    ctx.save();
+    ctx.globalAlpha = pose.ghostAlpha;
+    ctx.translate(pose.x, pose.ghostY);
+    drawSprite(ctx, currentTier, FRUITS[currentTier].r, "happy");
+    ctx.restore();
+  }
+
+  if ((state === "playing" || state === "paused" || state === "confirm" || state === "levels") &&
+      !finished && dropCooldown <= 0 && dropsLeft > 0) {
+    var bob = state === "playing" ? Math.sin(timeNow * 3.2) * 3 : 0;
+    var dy = dropY() + bob;
+    ctx.save();
+    ctx.translate(aimX, dy);
+    drawSprite(ctx, currentTier, FRUITS[currentTier].r, "normal");
+    if (currentFrozen()) drawObstacleArt(ctx, "shell", FRUITS[currentTier].r * 1.02);
+    ctx.restore();
+    ctx.strokeStyle = "#7a4a21"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(aimX, 0); ctx.lineTo(aimX, dy - FRUITS[currentTier].r - 12); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(aimX - 13, dy - FRUITS[currentTier].r - 14);
+    ctx.quadraticCurveTo(aimX, dy - FRUITS[currentTier].r - 2, aimX + 13, dy - FRUITS[currentTier].r - 14);
+    ctx.stroke();
+  }
+
+  var wss = CRATE.ss;
+  ctx.drawImage(CRATE.walls, 0, 0, WALL_L * wss, H * wss, 0, 0, WALL_L, H);
+  ctx.drawImage(CRATE.walls, WALL_R * wss, 0, (W - WALL_R) * wss, H * wss, WALL_R, 0, W - WALL_R, H);
+  ctx.drawImage(CRATE.walls, WALL_L * wss, FLOOR * wss, (WALL_R - WALL_L) * wss, (H - FLOOR) * wss,
+                WALL_L, FLOOR, WALL_R - WALL_L, H - FLOOR);
+
+  if (pose && pose.fingerAlpha > 0) {
+    drawFinger(pose.x + 8, dropY() + 62, pose.press, pose.fingerAlpha);
+  }
+
+  for (i = 0; i < particles.length; i++) {
+    var p = particles[i];
+    var pa = 1 - p.life / p.maxLife;
+    ctx.globalAlpha = Math.max(0, pa);
+    ctx.fillStyle = p.color;
+    if (p.star) {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.life * 7);
+      ctx.beginPath();
+      for (var s = 0; s < 8; s++) {
+        var ang = s * Math.PI / 4, rad = s % 2 ? p.r * 0.45 : p.r * 1.25;
+        if (s === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      }
+      ctx.closePath(); ctx.fill(); ctx.restore();
+    } else {
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * pa + 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (i = 0; i < floaters.length; i++) {
+    var fl = floaters[i];
+    var fa = fl.life < 0.12 ? fl.life / 0.12 : Math.max(0, 1 - (fl.life - 0.55) / 0.55);
+    ctx.globalAlpha = Math.min(1, fa);
+    ctx.font = "900 " + fl.size + "px system-ui, sans-serif";
+    ctx.lineWidth = 5; ctx.strokeStyle = "rgba(60,35,0,.55)";
+    var fy = fl.y - fl.life * 52;
+    ctx.strokeText(fl.text, fl.x, fy);
+    ctx.fillStyle = fl.color;
+    ctx.fillText(fl.text, fl.x, fy);
+  }
+  ctx.globalAlpha = 1;
+
+  if (introTimer > 0 && FEATURE_INTRO[level] && state === "playing") {
+    var intro = FEATURE_INTRO[level];
+    var bannerAlpha = Math.min(1, introTimer / 0.6);
+    var bw = 348, bh = 52 + intro.lines.length * 27;
+    var bx = (W - bw) / 2, by = 168;
+    ctx.save();
+    ctx.globalAlpha = bannerAlpha;
+    ctx.fillStyle = "rgba(10,64,44,.92)";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 18); else ctx.rect(bx, by, bw, bh);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,213,94,.9)"; ctx.lineWidth = 3; ctx.stroke();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffd55e";
+    ctx.font = "900 28px system-ui, sans-serif";
+    ctx.fillText(intro.title, W / 2, by + 28);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "700 22px system-ui, sans-serif";
+    for (var li = 0; li < intro.lines.length; li++) {
+      ctx.fillText(intro.lines[li], W / 2, by + 62 + li * 27);
+    }
+    ctx.restore();
+  }
+  if (combo >= 2 && comboTimer > 0 && state === "playing" && !finished) {
+    ctx.font = "900 27px system-ui, sans-serif";
+    ctx.lineWidth = 6; ctx.strokeStyle = "rgba(60,35,0,.5)";
+    ctx.strokeText("COMBO x" + combo, W / 2, 34);
+    ctx.fillStyle = "#ff9f1c";
+    ctx.fillText("COMBO x" + combo, W / 2, 34);
+  }
+  ctx.restore();
+}
+
+/* ---------------- main loop ---------------- */
+function frame(ts) {
+  requestAnimationFrame(frame);
+  if (!lastTs) lastTs = ts;
+  var dt = (ts - lastTs) / 1000;
+  lastTs = ts;
+  if (dt > 0.5) dt = 0.5;
+  if (dt > 0.001 && dt < 0.25) {
+    frameEma = frameEma * 0.95 + dt * 1000 * 0.05;
+    if (frameEma > 21 && qualityTier < 2) {
+      if (++slowFrames > 110) {
+        qualityTier++;
+        slowFrames = 0;
+        frameEma = 16.7;
+        resize();
+      }
+    } else {
+      slowFrames = 0;
+    }
+  }
+  if (introTimer > 0 && state === "playing") introTimer -= dt;
+  var overlayFrozen = state === "paused" || state === "confirm" || state === "levels";
+
+  if (state === "playing" && !finished) {
+    timeNow += dt;
+    if (level === 1 && !tutorialDone && dropsUsed === 0) tutorialTime += dt;
+    if (dropCooldown > 0) dropCooldown -= dt;
+    if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) combo = 0; }
+    var dir = (keys.ArrowRight || keys.KeyD ? 1 : 0) - (keys.ArrowLeft || keys.KeyA ? 1 : 0);
+    if (dir) { tutorialDone = true; aimX += dir * 430 * dt; clampAim(); }
+    accumulator += dt;
+    var guard = 0;
+    while (accumulator >= STEP && guard < 90 && state === "playing" && !finished) {
+      stepPhysics(STEP);
+      accumulator -= STEP;
+      guard++;
+    }
+    if (guard >= 90) accumulator = 0;
+    renderAlpha = Math.max(0, Math.min(1, accumulator / STEP));
+    if (state === "playing" && !finished) {
+      updateDanger(dt);
+      updateOutOfDrops();
+    }
+    shake = Math.max(0, shake - dt * 34);
+  } else if (state === "ending") {
+    /* Game is finished: fruit physics, merging, and scoring stay frozen.
+       Only the squeeze splash and result timing continue. */
+    timeNow += dt;
+    shake = Math.max(0, shake - dt * 34);
+    if (endTimer > 0) {
+      endTimer -= dt;
+      if (endTimer <= 0) showResult();
+    }
+  }
+
+  if (!overlayFrozen) {
+    updateSqueeze(dt);
+    for (var i = particles.length - 1; i >= 0; i--) {
+      var p = particles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) { particles.splice(i, 1); continue; }
+      p.vy += 760 * dt; p.vx *= (1 - 1.6 * dt);
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+    for (var j = floaters.length - 1; j >= 0; j--) {
+      floaters[j].life += dt;
+      if (floaters[j].life > 1.15) floaters.splice(j, 1);
+    }
+  }
+  render();
+  drawFx();
+}
+
+/* ---------------- sizing ---------------- */
+function resize() {
+  var wrap = document.getElementById("stageWrap");
+  var availW = wrap.clientWidth, availH = wrap.clientHeight;
+  if (availW < 10 || availH < 10) return;
+  var scale = Math.min(availW / W, availH / H);
+  var cssW = Math.floor(W * scale), cssH = Math.floor(H * scale);
+  var dprCap = qualityTier === 0 ? 2 : qualityTier === 1 ? 1.5 : 1.25;
+  var dpr = Math.min(dprCap, window.devicePixelRatio || 1);
+  canvas.style.width = cssW + "px";
+  canvas.style.height = cssH + "px";
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  viewScale = canvas.width / W;
+  fxCanvas.width = Math.round(window.innerWidth * dpr);
+  fxCanvas.height = Math.round(window.innerHeight * dpr);
+  fxCanvas.style.width = window.innerWidth + "px";
+  fxCanvas.style.height = window.innerHeight + "px";
+  fx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  fxWasActive = true;
+  drawEvolution();
+  fitStatValues();
+  fitOrderNames();
+  fitNextNames();
+}
+window.addEventListener("resize", resize);
+window.addEventListener("orientationchange", function () { setTimeout(resize, 60); });
+
+/* ---------------- input ---------------- */
+function pointerToAim(e) {
+  var rect = canvas.getBoundingClientRect();
+  aimX = (e.clientX - rect.left) / rect.width * W;
+  clampAim();
+}
+canvas.addEventListener("pointermove", function (e) {
+  if (state !== "playing" || finished) return;
+  if (e.pointerType === "mouse" || pointerDown) {
+    tutorialDone = true;
+    pointerToAim(e);
+  }
+});
+canvas.addEventListener("pointerdown", function (e) {
+  ensureAudio();
+  if (state !== "playing" || finished) return;
+  e.preventDefault();
+  tutorialDone = true;
+  pointerDown = true;
+  pointerToAim(e);
+  try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  if (e.pointerType === "mouse") dropFruit();
+});
+canvas.addEventListener("pointerup", function (e) {
+  if (state === "playing" && !finished && pointerDown && e.pointerType !== "mouse") {
+    pointerToAim(e);
+    dropFruit();
+  }
+  pointerDown = false;
+});
+canvas.addEventListener("pointercancel", function () { pointerDown = false; });
+canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+window.addEventListener("keydown", function (e) {
+  if (["ArrowLeft", "ArrowRight", "ArrowDown", "Space"].indexOf(e.code) >= 0) e.preventDefault();
+  keys[e.code] = true;
+  ensureAudio();
+  if ((e.code === "Space" || e.code === "ArrowDown" || e.code === "KeyS") &&
+      state === "playing" && !finished && !e.repeat) {
+    tutorialDone = true;
+    dropFruit();
+  }
+  if (e.code === "Enter") {
+    if (state === "result") resultPrimary();
+    else if (state === "paused") resumeGame();
+  }
+  if (e.code === "KeyP" || e.code === "Escape") {
+    if (state === "playing") pauseGame();
+    else if (state === "paused") resumeGame();
+    else if (state === "confirm") cancelRestart();
+    else if (state === "levels") closeLevels();
+  }
+  if (e.code === "KeyM") toggleMute();
+  if (e.code === "KeyR" && (state === "playing" || state === "paused")) requestRestart();
+});
+window.addEventListener("keyup", function (e) { keys[e.code] = false; });
+document.addEventListener("visibilitychange", function () {
+  if (document.hidden && state === "playing" && !finished) pauseGame();
+});
+
+/* ---------------- overlays and buttons ---------------- */
+var ICONS = {
+  pause: '<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.5"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  restart: '<svg viewBox="0 0 24 24"><path d="M12 5V1.8L6.8 6 12 10.2V7a5.5 5.5 0 1 1-5.5 5.5H4A8 8 0 1 0 12 5z"/></svg>',
+  levels: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>',
+  soundOn: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>',
+  soundOff: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3z"/><path d="M16 8.5l5 7M21 8.5l-5 7" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>'
+};
+function refreshActionButtons() {
+  document.querySelectorAll("[data-action]").forEach(function (btn) {
+    var action = btn.getAttribute("data-action");
+    var label = "";
+    if (action === "pause") label = state === "paused" ? "Resume" : "Pause";
+    if (action === "mute") label = muted ? "Sound off" : "Sound on";
+    if (action === "restart") label = "Restart";
+    if (action === "levels") label = "Levels";
+    var icon = action === "pause" ? (state === "paused" ? ICONS.play : ICONS.pause)
+      : action === "mute" ? (muted ? ICONS.soundOff : ICONS.soundOn)
+      : ICONS[action];
+    btn.innerHTML = icon + (btn.classList.contains("sideBtn") ? "<span>" + label + "</span>" : "");
+    btn.setAttribute("aria-label", label);
+  });
+  document.getElementById("pauseMuteBtn").textContent = muted ? "Sound: Off" : "Sound: On";
+}
+function pauseGame() {
+  if (state !== "playing" || finished) return;
+  Portal.gameplayStop();
+  state = "paused";
+  document.getElementById("pauseText").textContent =
+    "Level " + level + " is waiting for its juice. " + ruleSummary(level);
+  hideAllOverlays();
+  document.getElementById("pauseMenu").hidden = false;
+  refreshActionButtons();
+  if (AC) AC.suspend();
+}
+function resumeGame() {
+  if (state !== "paused") return;
+  state = "playing";
+  Portal.gameplayStart();
+  hideAllOverlays();
+  refreshActionButtons();
+  ensureAudio(); SFX.click();
+}
+function showConfirm(kind, fromState) {
+  confirmKind = kind;
+  confirmReturn = fromState;
+  returnState = fromState === "levels" ? returnState : fromState;
+  state = "confirm";
+  Portal.gameplayStop();
+  hideAllOverlays();
+  if (kind === "level") {
+    document.getElementById("confirmTitle").textContent = "Leave level " + level + "?";
+    document.getElementById("confirmMessage").textContent =
+      "You are mid-level. Starting level " + pendingLevel +
+      " will lose your current pile, score, and drops.";
+    document.getElementById("confirmRestartBtn").textContent = "Play level " + pendingLevel;
+    document.getElementById("confirmLevelsBtn").textContent = "Back to levels";
+  } else {
+    document.getElementById("confirmTitle").textContent = "Restart level?";
+    document.getElementById("confirmMessage").textContent =
+      "Your current pile, score, and drops for this level will be reset.";
+    document.getElementById("confirmRestartBtn").textContent = "Restart";
+    document.getElementById("confirmLevelsBtn").textContent = "Levels";
+  }
+  document.getElementById("confirmMenu").hidden = false;
+  refreshActionButtons();
+}
+function requestRestart() {
+  if (finished || state === "ending" || state === "result") return;
+  ensureAudio();
+  if (dropsUsed > 0 && (state === "playing" || state === "paused")) {
+    showConfirm("restart", state);
+    return;
+  }
+  SFX.click();
+  startLevel(level);
+  refreshActionButtons();
+}
+function requestLevelChange(num) {
+  ensureAudio();
+  var midGame = !finished && dropsUsed > 0 && state !== "result";
+  if (midGame) {
+    pendingLevel = num;
+    showConfirm("level", "levels");
+    return;
+  }
+  SFX.click();
+  startLevel(num);
+  refreshActionButtons();
+}
+function cancelRestart() {
+  if (state !== "confirm") return;
+  SFX.click();
+  if (confirmKind === "level") {
+    /* KEEP PLAYING on the "Leave level" screen: close every menu
+       and go straight back to the level in progress. */
+    state = "playing";
+    returnState = "playing";
+    hideAllOverlays();
+    ensureAudio();
+  } else if (confirmReturn === "levels") {
+    state = "levels";
+    hideAllOverlays();
+    buildLevelGrid();
+    document.getElementById("levelsMenu").hidden = false;
+  } else {
+    state = confirmReturn;
+    hideAllOverlays();
+    if (state === "paused") document.getElementById("pauseMenu").hidden = false;
+  }
+  if (state === "playing") Portal.gameplayStart();
+  refreshActionButtons();
+}
+function openLevels(fromState) {
+  if (state === "ending") return;
+  returnState = fromState || state;
+  Portal.gameplayStop();
+  state = "levels";
+  hideAllOverlays();
+  buildLevelGrid();
+  document.getElementById("levelsMenu").hidden = false;
+  refreshActionButtons();
+  SFX.click();
+}
+function closeLevels() {
+  if (state !== "levels") return;
+  state = finished ? "result" : (returnState === "paused" ? "paused" : "playing");
+  hideAllOverlays();
+  if (state === "paused") document.getElementById("pauseMenu").hidden = false;
+  if (state === "result") document.getElementById("resultMenu").hidden = false;
+  if (state === "playing") Portal.gameplayStart();
+  refreshActionButtons();
+  SFX.click();
+}
+function buildLevelGrid() {
+  var grid = document.getElementById("levelGrid");
+  grid.innerHTML = "";
+  document.getElementById("levelsSub").textContent =
+    "Unlocked up to level " + unlocked + " of " + LEVELS.length + ".";
+  for (var n = 1; n <= LEVELS.length; n++) {
+    (function (num) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "levelBtn" + (num === level ? " current" : "");
+      var earned = levelStars[num - 1] || 0;
+      btn.innerHTML = String(num) + '<span class="levelStars">' +
+        (earned ? "★★★".slice(0, earned) : "&nbsp;") + "</span>";
+      btn.disabled = num > unlocked;
+      btn.setAttribute("aria-label", num > unlocked
+        ? "Level " + num + " locked"
+        : "Play level " + num + (earned ? ", " + earned + (earned === 1 ? " star" : " stars") + " earned" : ""));
+      btn.addEventListener("click", function () { requestLevelChange(num); });
+      grid.appendChild(btn);
+    })(n);
+  }
+}
+function toggleMute() {
+  muted = !muted;
+  saveMuted();
+  refreshActionButtons();
+  applyAudioMute();
+  if (!muted) { ensureAudio(); SFX.click(); }
+}
+function resultPrimary() {
+  ensureAudio(); SFX.click();
+  var goTo = (resultWon && level < LEVELS.length) ? level + 1 : level;
+  Portal.ad().then(function () { startLevel(goTo); refreshActionButtons(); });
+}
+document.querySelectorAll("[data-action]").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    ensureAudio();
+    var action = btn.getAttribute("data-action");
+    if (action === "pause") {
+      if (state === "playing") pauseGame();
+      else if (state === "paused") resumeGame();
+    } else if (action === "mute") toggleMute();
+    else if (action === "restart") requestRestart();
+    else if (action === "levels") openLevels(state);
+  });
+});
+document.getElementById("resumeBtn").addEventListener("click", resumeGame);
+document.getElementById("pauseRestartBtn").addEventListener("click", requestRestart);
+document.getElementById("pauseLevelsBtn").addEventListener("click", function () { openLevels("paused"); });
+document.getElementById("pauseMuteBtn").addEventListener("click", function () { ensureAudio(); toggleMute(); });
+document.getElementById("confirmCancelBtn").addEventListener("click", cancelRestart);
+document.getElementById("confirmRestartBtn").addEventListener("click", function () {
+  ensureAudio(); SFX.click();
+  startLevel(confirmKind === "level" ? pendingLevel : level);
+  refreshActionButtons();
+});
+document.getElementById("confirmLevelsBtn").addEventListener("click", function () {
+  if (confirmKind === "level") {
+    /* Back to the level grid without changing levels. */
+    state = "levels";
+    hideAllOverlays();
+    buildLevelGrid();
+    document.getElementById("levelsMenu").hidden = false;
+    refreshActionButtons();
+    SFX.click();
+  } else {
+    openLevels(confirmReturn);
+  }
+});
+document.getElementById("levelsCloseBtn").addEventListener("click", closeLevels);
+document.getElementById("resultPrimaryBtn").addEventListener("click", resultPrimary);
+document.getElementById("resultRetryBtn").addEventListener("click", function () {
+  ensureAudio(); SFX.click();
+  Portal.ad().then(function () { startLevel(level); refreshActionButtons(); });
+});
+document.getElementById("resultLevelsBtn").addEventListener("click", function () { openLevels("result"); });
+
+/* ---------------- boot: straight into the highest unlocked level ---------------- */
+loadSaved();
+startLevel(unlocked);
+refreshActionButtons();
+resize();
+requestAnimationFrame(frame);
+Portal.init().then(function () {
+  Portal.gameplayStart();
+  Portal.preRoll();
+});
+</script>
+</body>
+</html>
