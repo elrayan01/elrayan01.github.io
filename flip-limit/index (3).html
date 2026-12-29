@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Flip Limit</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body {
+    margin: 0; padding: 0; height: 100%; width: 100%;
+    background: #070c19; overflow: hidden;
+    touch-action: none; -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #game { display: block; width: 100vw; height: 100vh; touch-action: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script>window.GamePixConfig = { lifecycle: 'manual' };</script>
+<script src="src/core.js"></script>
+<script src="src/levels.js"></script>
+<script src="src/render.js"></script>
+<script src="src/sdk.js"></script>
+<script src="src/game.js"></script>
+<style>
+  /* GamePix pill: shown on the pause / confirm / end screens only */
+  #gpLink{position:fixed;z-index:2147483000;display:none;left:50%;transform:translateX(-50%);
+    bottom:calc(110px + env(safe-area-inset-bottom,0px));align-items:center;justify-content:center;
+    padding:8px 16px;border-radius:999px;background:#3d7bfd;color:#fff;
+    font:600 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    text-decoration:none;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent}
+  #gpLink.on{display:inline-flex}
+</style>
+<a id="gpLink" href="https://www.gamepix.com/play/flip-limit" target="_blank" rel="noopener">Play on GamePix</a>
+<script>
+(function () {
+  var link = document.getElementById('gpLink'), on = false;
+  function want() { var g = window.__flip; if (!g) return false; var s = g.screen; return s === 'clear' || s === 'fail' || s === 'done'; }
+  function poll() { var v = !!want(); if (v !== on) { on = v; link.className = v ? 'on' : ''; } }
+  setInterval(poll, 250);
+  poll();
+})();
+</script>
+</body>
+</html>
