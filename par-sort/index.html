@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#10182a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2363e6e2'/%3E%3Ctext x='16' y='23' font-family='Arial' font-size='20' font-weight='bold' text-anchor='middle' fill='%23092033'%3EP%3C/text%3E%3C/svg%3E">
 <script>window.GamePixConfig={lifecycle:"manual"};</script>
-<title>Par Sort — The Efficiency Challenge V2</title>
+<title>Par Sort</title>
 <style>
 :root{--bg:#0b1220;--panel:#131f33;--panel2:#1a2b45;--line:#2e4564;--text:#f5f8ff;--muted:#9fb1ca;--cyan:#63e6e2;--gold:#ffd166;--green:#8ce99a;--red:#ff8787}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 50% -15%,#263f60 0,#111d30 45%,#090f1b 100%);color:var(--text);font-family:Arial,Helvetica,sans-serif}
@@ -303,6 +303,25 @@ sdkLoading(0);$('loadfill').style.width='35%';sdkLoading(35);
 $('loadtext').textContent='Preparing verified puzzle set…';
 $('loadfill').style.width='75%';sdkLoading(75);
 (async()=>{await sdkLoaded();$('loadfill').style.width='100%';sdkLoading(100);$('loading').style.display='none';$('startScreen').style.display='flex';$('soundBtn').textContent=soundOn?'🔊 SOUND ON':'🔇 SOUND OFF'})();
+})();
+</script>
+<style>
+  /* GamePix pill: shown on the pause / confirm / end screens only */
+  #gpLink{position:fixed;z-index:2147483000;display:none;left:50%;transform:translateX(-50%);
+    bottom:calc(60px + env(safe-area-inset-bottom,0px));align-items:center;justify-content:center;
+    padding:8px 16px;border-radius:999px;background:#3d7bfd;color:#fff;
+    font:600 13px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    text-decoration:none;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.35);-webkit-tap-highlight-color:transparent}
+  #gpLink.on{display:inline-flex}
+</style>
+<a id="gpLink" href="https://www.gamepix.com/play/par-sort" target="_blank" rel="noopener">Play on GamePix</a>
+<script>
+(function () {
+  var link = document.getElementById('gpLink'), on = false;
+  function want() { var e = document.getElementById('dialogOverlay'); return !!e && getComputedStyle(e).display !== 'none'; }
+  function poll() { var v = !!want(); if (v !== on) { on = v; link.className = v ? 'on' : ''; } }
+  setInterval(poll, 250);
+  poll();
 })();
 </script>
 </body></html>
