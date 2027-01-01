@@ -432,7 +432,6 @@
 
     renderMenu();
     show('screen-menu');
-    window.__nq = app; /* test hook */
   }
 
   if (document.readyState === 'loading') {
