@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, maximum-scale=1">
+<meta name="theme-color" content="#f2e7d0">
+<title>Nonogram Quest</title>
+<meta name="description" content="Nonogram Quest is a picture-logic puzzle album. Solve the number grids and fill an album with pictures.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%233a2f27'/%3E%3Crect%20x='7'%20y='7'%20width='8'%20height='8'%20fill='%23f0c96b'/%3E%3Crect%20x='17'%20y='17'%20width='8'%20height='8'%20fill='%23f0c96b'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ MENU ============ -->
+  <section class="screen active" id="screen-menu">
+    <div class="menu-inner">
+      <div class="logo">
+        <span class="logo-top">NONOGRAM</span>
+        <span class="logo-bottom">QUEST</span>
+      </div>
+      <p class="tagline">An album of picture puzzles</p>
+      <div class="menu-actions">
+        <button class="btn btn-primary" id="btn-continue" type="button">Start</button>
+        <button class="btn" id="btn-albums" type="button">Albums</button>
+        <button class="btn btn-ghost" id="btn-how" type="button">How to play</button>
+      </div>
+      <div class="menu-foot">
+        <button class="icon-btn" id="btn-sound" type="button" aria-label="Sound on"><span id="soundIcon">♪</span></button>
+        <span id="menuProgress">0 of 20 pictures</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ALBUM LIST ============ -->
+  <section class="screen" id="screen-albums">
+    <header class="topbar">
+      <button class="icon-btn" id="btn-albums-back" type="button" aria-label="Back">‹</button>
+      <div class="topbar-mid">
+        <div class="board-title">Albums</div>
+        <div class="board-sub">Every picture you solve fills a page</div>
+      </div>
+      <div class="topbar-pad"></div>
+    </header>
+    <main class="scroll-main"><div class="album-list" id="albumList"></div></main>
+  </section>
+
+  <!-- ============ ONE ALBUM ============ -->
+  <section class="screen" id="screen-album">
+    <header class="topbar">
+      <button class="icon-btn" id="albumBack" type="button" aria-label="Back">‹</button>
+      <div class="topbar-mid">
+        <div class="board-title" id="albumTitle">The Garden</div>
+        <div class="board-sub" id="albumSub">0 of 5 pictures</div>
+      </div>
+      <div class="topbar-pad"></div>
+    </header>
+    <main class="scroll-main"><div class="album-grid" id="albumGrid"></div></main>
+  </section>
+
+  <!-- ============ PUZZLE ============ -->
+  <section class="screen" id="screen-puzzle">
+    <header class="topbar">
+      <button class="icon-btn" id="puzzleBack" type="button" aria-label="Back">‹</button>
+      <div class="topbar-mid">
+        <div class="board-title" id="puzzleTitle">The Garden</div>
+        <div class="board-sub" id="puzzleSub">Picture 1 of 5 · 5×5</div>
+      </div>
+      <button class="hint-btn" id="btnHint" type="button" aria-label="Hint">
+        <span class="hint-ico">✦</span><span id="hintCount">3</span>
+      </button>
+    </header>
+    <main class="board-main">
+      <div class="board-stage" id="boardStage"><canvas id="board"></canvas></div>
+    </main>
+    <footer class="toolbar">
+      <button class="tool active" id="toolFill" type="button"><span class="tool-ico fill-ico"></span>Fill</button>
+      <button class="tool" id="toolMark" type="button"><span class="tool-ico">✕</span>Mark</button>
+      <button class="tool" id="btnUndo" type="button"><span class="tool-ico">↶</span>Undo</button>
+    </footer>
+  </section>
+
+  <!-- ============ OVERLAY ============ -->
+  <div class="overlay hidden" id="overlay">
+    <div class="ov-card">
+      <div class="ov-kicker" id="ovKicker">Picture solved</div>
+      <canvas class="ov-art" id="ovArt"></canvas>
+      <h2 class="ov-title" id="ovTitle">Seedling</h2>
+      <p class="ov-text" id="ovText"></p>
+      <div class="ov-actions" id="ovActions"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/board.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
