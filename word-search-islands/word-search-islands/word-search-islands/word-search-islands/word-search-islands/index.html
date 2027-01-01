@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, maximum-scale=1">
+<meta name="theme-color" content="#05283a">
+<title>Word Search Islands</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='7'%20fill='%230b5f6e'/%3E%3Ctext%20x='16'%20y='23'%20font-size='18'%20text-anchor='middle'%20fill='%23ffd166'%20font-family='Georgia,serif'%3EW%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app" class="theme-0">
+
+  <!-- ============ MENU ============ -->
+  <section class="screen active" id="screen-menu">
+    <canvas id="menuCanvas" class="menu-canvas" aria-hidden="true"></canvas>
+    <div class="menu-inner">
+      <div class="logo">
+        <span class="logo-top">WORD SEARCH</span>
+        <span class="logo-bottom">ISLANDS</span>
+      </div>
+      <p class="tagline">Find the words. Chart the islands.</p>
+      <div class="menu-actions">
+        <button class="btn btn-primary" id="btn-play" type="button">Continue</button>
+        <button class="btn" id="btn-daily" type="button">Daily board<span class="dot hidden" id="dailyDot"></span></button>
+        <button class="btn" id="btn-map" type="button">Expedition map</button>
+        <button class="btn btn-ghost" id="btn-how" type="button">How to play</button>
+      </div>
+      <div class="menu-foot">
+        <button class="icon-btn" id="btn-sound" type="button" aria-label="Sound on">
+          <span id="soundIcon">♪</span>
+        </button>
+        <span class="frag-total" id="fragTotal">0 fragments</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MAP ============ -->
+  <section class="screen" id="screen-map">
+    <header class="topbar">
+      <button class="icon-btn" id="btn-map-back" type="button" aria-label="Back">‹</button>
+      <div class="topbar-mid">
+        <div class="board-title">Expedition map</div>
+        <div class="board-sub" id="mapSub">0 of 6 islands charted</div>
+      </div>
+      <div class="topbar-pad"></div>
+    </header>
+    <main class="map-main"><div class="map-list" id="mapList"></div></main>
+  </section>
+
+  <!-- ============ BOARD ============ -->
+  <section class="screen" id="screen-board">
+    <header class="topbar">
+      <button class="icon-btn" id="btn-back" type="button" aria-label="Back">‹</button>
+      <div class="topbar-mid">
+        <div class="board-title" id="boardTitle">Coral Cove</div>
+        <div class="board-sub" id="boardSub">Board 1 of 4</div>
+      </div>
+      <button class="hint-btn" id="btn-hint" type="button">
+        <span class="hint-ico">✦</span><span id="hintCount">1</span>
+      </button>
+    </header>
+    <main class="board-main">
+      <div class="board-stage" id="boardStage"><canvas id="grid"></canvas></div>
+      <aside class="words" id="wordPanel"><div class="words-inner" id="wordList"></div></aside>
+    </main>
+  </section>
+
+  <!-- ============ OVERLAY ============ -->
+  <div class="overlay hidden" id="overlay">
+    <div class="overlay-card">
+      <div class="ov-badge" id="ovBadge">✦</div>
+      <h2 class="ov-title" id="ovTitle">Map fragment found</h2>
+      <p class="ov-text" id="ovText"></p>
+      <div class="ov-actions" id="ovActions"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/board.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/flow.js"></script>
+</body>
+</html>
