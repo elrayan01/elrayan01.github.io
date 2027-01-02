@@ -1667,6 +1667,12 @@
 
   function frame(ts) {
     if (S.paused) { S.last = ts; requestAnimationFrame(frame); return; }
+    S.frameNo = (S.frameNo || 0) + 1;
+    if (S.complete && S.screen === SCREEN.PLAY && (S.t - S.completeT) > 0.9 && (S.frameNo % 2)) {
+      S.last = ts;
+      requestAnimationFrame(frame);
+      return;
+    }
     var pf = S.pf || (S.pf = { n: 0, sum: 0, draw: 0, worst: 0, hist: [] });
     var raw = S.lastRaw ? ts - S.lastRaw : 16.7;
     S.lastRaw = ts;
@@ -1685,6 +1691,7 @@
 
     var c = ctx;
     layout();
+    S.buttons = [];
     blitBg(c);
 
     if (S.screen === SCREEN.TITLE) {
@@ -1869,7 +1876,7 @@
   S.mapNodes = [];
   S.current = 1;
   resize();
-  var q = new URLSearchParams(location.search);
+  var q = window.PP_DEV ? new URLSearchParams(location.search) : new URLSearchParams('');
   var start = parseInt(q.get('level') || '0', 10);
   loadLevel(start > 0 ? start - 1 : 0);
   if (q.get('daily') === '1') { loadDaily(); S.screen = SCREEN.PLAY; }
@@ -1896,8 +1903,10 @@
       }
     });
   }
-  window.__ppPerf = function () { return JSON.stringify({ hist: (S.pf && S.pf.hist) || [], lowFx: !!S.lowFx, dpr: S.dpr }); };
-  window.__pp = { S: S, loadLevel: loadLevel, E: E, SCREEN: SCREEN, maxScroll: maxScroll };
+  if (window.PP_DEV) {
+    window.__ppPerf = function () { return JSON.stringify({ hist: (S.pf && S.pf.hist) || [], lowFx: !!S.lowFx, dpr: S.dpr }); };
+    window.__pp = { S: S, loadLevel: loadLevel, E: E, SCREEN: SCREEN, maxScroll: maxScroll, loadDaily: loadDaily };
+  }
   requestAnimationFrame(function (ts) { S.last = ts; frame(ts); });
 })();
 
