@@ -1,0 +1,1342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#070B16">
+<title>Prism Path: Light Puzzle</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#070B16;overflow:hidden;
+    -webkit-tap-highlight-color:transparent;}
+  body{position:fixed;inset:0;touch-action:none;overscroll-behavior:none;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;}
+  #stage{position:absolute;inset:0;display:block;width:100%;height:100%;}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<script>
+/* Prism Path - beam puzzle engine (pure logic, no DOM) */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.PPEngine = factory();
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  var RIGHT = 0, DOWN = 1, LEFT = 2, UP = 3;
+  var COLORS = ['white', 'red', 'green', 'blue'];
+
+  // mirror rot 0 = '/', rot 1 = '\'
+  function reflect(dir, rot) {
+    var dx = DIRS[dir][0], dy = DIRS[dir][1];
+    var nx = rot === 0 ? -dy : dy;
+    var ny = rot === 0 ? -dx : dx;
+    for (var i = 0; i < 4; i++) if (DIRS[i][0] === nx && DIRS[i][1] === ny) return i;
+    return dir;
+  }
+
+  // Which mirror rot turns incoming dir d into outgoing dir out (or -1)
+  function rotForTurn(d, out) {
+    for (var r = 0; r < 2; r++) if (reflect(d, r) === out) return r;
+    return -1;
+  }
+
+  function parse(def) {
+    var rows = def.grid;
+    var height = rows.length, width = rows[0].length;
+    var cells = [], targets = [], emitters = [], rotatables = [], ones = [];
+    for (var y = 0; y < height; y++) {
+      var line = rows[y];
+      if (line.length !== width) throw new Error('level ' + def.id + ': row ' + y + ' width ' + line.length + ' != ' + width);
+      var row = [];
+      for (var x = 0; x < width; x++) {
+        var ch = line[x];
+        var cell = { type: 'empty', x: x, y: y };
+        switch (ch) {
+          case '.': break;
+          case '#': cell.type = 'wall'; break;
+          case '/': cell.type = 'mirror'; cell.rotIndex = rotatables.length; rotatables.push({ x: x, y: y, solved: 0 }); break;
+          case '\\': cell.type = 'mirror'; cell.rotIndex = rotatables.length; rotatables.push({ x: x, y: y, solved: 1 }); break;
+          case 'x': cell.type = 'splitter'; cell.rotIndex = rotatables.length; rotatables.push({ x: x, y: y, solved: 0 }); break;
+          case 'y': cell.type = 'splitter'; cell.rotIndex = rotatables.length; rotatables.push({ x: x, y: y, solved: 1 }); break;
+          case 'P': cell.type = 'prism'; break;
+          case 'R': cell.type = 'filter'; cell.color = 'red'; break;
+          case 'G': cell.type = 'filter'; cell.color = 'green'; break;
+          case 'B': cell.type = 'filter'; cell.color = 'blue'; break;
+          case '^': cell.type = 'oneway'; cell.dir = UP; break;
+          case 'v': cell.type = 'oneway'; cell.dir = DOWN; break;
+          case '<': cell.type = 'oneway'; cell.dir = LEFT; break;
+          case '>': cell.type = 'oneway'; cell.dir = RIGHT; break;
+          case 'E': cell.type = 'emitter'; break;
+          case 'T': cell.type = 'target'; cell.color = 'white'; cell.idx = targets.length; targets.push({ x: x, y: y, color: 'white', idx: targets.length }); break;
+          case 'r': cell.type = 'target'; cell.color = 'red'; cell.idx = targets.length; targets.push({ x: x, y: y, color: 'red', idx: targets.length }); break;
+          case 'g': cell.type = 'target'; cell.color = 'green'; cell.idx = targets.length; targets.push({ x: x, y: y, color: 'green', idx: targets.length }); break;
+          case 'b': cell.type = 'target'; cell.color = 'blue'; cell.idx = targets.length; targets.push({ x: x, y: y, color: 'blue', idx: targets.length }); break;
+          default: throw new Error('level ' + def.id + ': unknown char ' + ch);
+        }
+        if (ch === 'E') emitters.push({ x: x, y: y, dir: def.emitters ? def.emitters[emitters.length].dir : RIGHT });
+        row.push(cell);
+      }
+      cells.push(row);
+    }
+    // emitter dirs: def.emitters gives them in order; fall back to map lookup by coords
+    if (def.emitterDirs) {
+      for (var i = 0; i < emitters.length; i++) emitters[i].dir = def.emitterDirs[i];
+    }
+    for (var ei = 0; ei < emitters.length; ei++) cells[emitters[ei].y][emitters[ei].x].dir = emitters[ei].dir;
+    var level = {
+      id: def.id, name: def.name || '', chapter: def.chapter || 1,
+      cols: width, rows: height, cells: cells, targets: targets,
+      emitters: emitters, rotatables: rotatables
+    };
+    level.start = def.start ? def.start.slice() : rotatables.map(function (r) { return r.solved; });
+    level.par = def.par || 0;
+    return level;
+  }
+
+  function trace(level, rots) {
+    var cols = level.cols, rows = level.rows;
+    var paths = [];
+    var lit = new Array(level.targets.length).fill(false);
+    var stack = [];
+    for (var i = 0; i < level.emitters.length; i++) {
+      var em = level.emitters[i];
+      stack.push({ x: em.x, y: em.y, dir: em.dir, color: 'white', pts: [{ x: em.x + 0.5, y: em.y + 0.5 }], seen: new Set() });
+    }
+    while (stack.length) {
+      var br = stack.pop();
+      var x = br.x, y = br.y, dir = br.dir, color = br.color;
+      var pts = br.pts;
+      var alive = true;
+      for (var g = 0; g < 400 && alive; g++) {
+        var key = x + ',' + y + ',' + dir + ',' + color;
+        if (br.seen.has(key)) { alive = false; break; }
+        br.seen.add(key);
+        var dx = DIRS[dir][0], dy = DIRS[dir][1];
+        var nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) {
+          pts.push({ x: x + 0.5 + dx * 0.5, y: y + 0.5 + dy * 0.5 });
+          alive = false; break;
+        }
+        var cell = level.cells[ny][nx];
+        var cx = nx + 0.5, cy = ny + 0.5;
+        var entry = { x: cx - dx * 0.5, y: cy - dy * 0.5 };
+        switch (cell.type) {
+          case 'empty':
+            x = nx; y = ny; break;
+          case 'wall':
+            pts.push(entry); alive = false; break;
+          case 'oneway':
+            if (cell.dir === dir) { x = nx; y = ny; }
+            else { pts.push(entry); alive = false; }
+            break;
+          case 'target':
+            pts.push({ x: cx, y: cy });
+            if (cell.color === color) lit[cell.idx] = true;
+            alive = false; break;
+          case 'filter':
+            if (color === 'white') { color = cell.color; x = nx; y = ny; }
+            else if (color === cell.color) { x = nx; y = ny; }
+            else { pts.push(entry); alive = false; }
+            break;
+          case 'mirror':
+            pts.push({ x: cx, y: cy });
+            dir = reflect(dir, rots[cell.rotIndex]);
+            x = nx; y = ny; break;
+          case 'splitter': {
+            pts.push({ x: cx, y: cy });
+            var rd = reflect(dir, rots[cell.rotIndex]);
+            stack.push({ x: nx, y: ny, dir: rd, color: color, pts: pts.slice(), seen: new Set(br.seen) });
+            x = nx; y = ny; break;
+          }
+          case 'prism':
+            pts.push({ x: cx, y: cy });
+            if (color === 'white') {
+              stack.push({ x: nx, y: ny, dir: (dir + 1) % 4, color: 'red', pts: pts.slice(), seen: new Set(br.seen) });
+              stack.push({ x: nx, y: ny, dir: (dir + 3) % 4, color: 'blue', pts: pts.slice(), seen: new Set(br.seen) });
+              color = 'green';
+            }
+            x = nx; y = ny; break;
+        }
+      }
+      if (pts.length > 1) paths.push({ color: color, pts: pts });
+    }
+    var win = lit.every(Boolean);
+    return { paths: paths, lit: lit, win: win };
+  }
+
+  function key(rots) { return rots.join(''); }
+
+  // Breadth-first over all rotatable states: minimal rotations to any winning state.
+  function solve(level, startRots, maxDepth) {
+    var n = level.rotatables.length;
+    maxDepth = maxDepth || 14;
+    if (trace(level, startRots).win) return { par: 0, moves: [] };
+    var parents = new Map();
+    parents.set(key(startRots), null);
+    var frontier = [startRots.slice()];
+    var depth = 0;
+    while (frontier.length && depth < maxDepth) {
+      depth++;
+      var next = [];
+      for (var f = 0; f < frontier.length; f++) {
+        var st = frontier[f];
+        for (var i = 0; i < n; i++) {
+          var ns = st.slice();
+          ns[i] = ns[i] ^ 1;
+          var k = key(ns);
+          if (parents.has(k)) continue;
+          parents.set(k, { prev: key(st), move: i });
+          if (trace(level, ns).win) {
+            var moves = [], cur = k;
+            while (parents.get(cur)) { var p = parents.get(cur); moves.push(p.move); cur = p.prev; }
+            moves.reverse();
+            return { par: depth, moves: moves };
+          }
+          next.push(ns);
+        }
+      }
+      frontier = next;
+    }
+    return { par: -1, moves: null };
+  }
+
+  function hintMove(level, rots) {
+    var s = solve(level, rots, 12);
+    if (s.par > 0 && s.moves && s.moves.length) return s.moves[0];
+    return -1;
+  }
+
+  return {
+    DIRS: DIRS, RIGHT: RIGHT, DOWN: DOWN, LEFT: LEFT, UP: UP, COLORS: COLORS,
+    reflect: reflect, rotForTurn: rotForTurn, parse: parse, trace: trace,
+    solve: solve, hintMove: hintMove, key: key
+  };
+});
+
+</script>
+<script>
+/* generated - do not edit by hand */
+(function (root, factory) {
+  if (typeof module === "object" && module.exports) module.exports = factory();
+  else root.PP_LEVELS = factory();
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  return {"levels":[{"id":1,"chapter":1,"name":"First Light","grid":["..E....",".......",".......","T./....","...#...",".......","..#...."],"emitterDirs":[1],"start":[1],"par":1,"rotatables":1},{"id":2,"chapter":1,"name":"Angle of Incidence","grid":[".......",".....#.",".......","#......","..../.\\",".......","....E.T"],"emitterDirs":[3],"start":[0,0],"par":1,"rotatables":2},{"id":3,"chapter":1,"name":"Cold Mirror","grid":["#T.....",".......",".\\...\\.",".......","..#....",".......",".....E."],"emitterDirs":[3],"start":[0,0],"par":2,"rotatables":2},{"id":4,"chapter":1,"name":"The Bend","grid":["..T.E.#",".......","..\\./..","...#...","...../.",".......","......."],"emitterDirs":[1],"start":[0,1,0],"par":2,"rotatables":3},{"id":5,"chapter":1,"name":"Twin Beam","grid":["..\\....","T...\\..","...#...","E.../..",".......","...#...","......."],"emitterDirs":[0],"start":[1,0,1],"par":2,"rotatables":3},{"id":6,"chapter":1,"name":"Off Axis","grid":[".......",".......","...#...",".......","E.\\/...","T#.....","\\./...."],"emitterDirs":[0],"start":[1,1,0,1],"par":2,"rotatables":4},{"id":7,"chapter":1,"name":"Long Way Round","grid":["#...#..",".......","....../",".......",".../.\\.",".......","...ET/."],"emitterDirs":[3],"start":[1,1,0,1],"par":3,"rotatables":4},{"id":8,"chapter":1,"name":"Two Turns","grid":["T.\\...#",".......","..\\..\\.",".......","....#..","\\......",".....E."],"emitterDirs":[3],"start":[0,0,0,1],"par":3,"rotatables":4},{"id":9,"chapter":1,"name":"Narrow Pass","grid":[".......",".......",".......","E..\\...","....\\/T",".......","##.\\./."],"emitterDirs":[0],"start":[0,0,1,0,0],"par":3,"rotatables":5},{"id":10,"chapter":1,"name":"Reflection","grid":["....T..","......\\",".../..\\",".......",".....#.",".......",".#.E\\./"],"emitterDirs":[3],"start":[1,0,0,0,1],"par":3,"rotatables":5},{"id":11,"chapter":1,"name":"Corner Pocket","grid":["T.....\\",".......","...#/./",".....#.","....\\.E",".......","......\\"],"emitterDirs":[2],"start":[0,1,0,0,0],"par":3,"rotatables":5},{"id":12,"chapter":1,"name":"Sidelight","grid":["../..\\.","......#","E./....",".......",".../.\\T","#......","......."],"emitterDirs":[0],"start":[1,0,1,1,0],"par":4,"rotatables":5},{"id":13,"chapter":1,"name":"Slant","grid":["..E.T..","/......",".......","#......","..\\...\\",".......","#...\\./"],"emitterDirs":[1],"start":[0,0,0,0,1],"par":4,"rotatables":5},{"id":14,"chapter":1,"name":"Crosswind","grid":["..E....","......#",".......","/./....","..T...#",".......","\\.//..."],"emitterDirs":[1],"start":[1,1,0,1,1],"par":4,"rotatables":5},{"id":15,"chapter":1,"name":"Homeward","grid":["..E.T..",".......","/....#.",".#.....","/./....",".......","\\.../.."],"emitterDirs":[1],"start":[0,1,1,0,1],"par":4,"rotatables":5},{"id":16,"chapter":2,"name":"Fork","grid":["...T/..\\","........","E.../.#.","........","...\\...x","..#.....","#.......","......\\T"],"emitterDirs":[0],"start":[1,0,1,1,0,1],"par":3,"rotatables":6},{"id":17,"chapter":2,"name":"Second Source","grid":["T.\\.....","#.......",".#.....\\","T.y.....","T.......","\\.y..\\..","..#.....",".....E.."],"emitterDirs":[3],"start":[1,1,0,1,0,0],"par":3,"rotatables":6},{"id":18,"chapter":2,"name":"Split Decision","grid":[".....T..","........","........","........","..#.....",".#...../",".../.y.E","...T...#"],"emitterDirs":[2],"start":[1,1,0],"par":2,"rotatables":3},{"id":19,"chapter":2,"name":"Two Targets","grid":["....T.#T","...#././","........","../.....","Tx...y.E",".......#","........",".\\../..."],"emitterDirs":[2],"start":[0,0,0,1,0,0,0],"par":3,"rotatables":7},{"id":20,"chapter":2,"name":"Branch Line","grid":["...E#...","../....#","./.xT\\..","..#.....","...\\...T","........",".y.../..",".T......"],"emitterDirs":[1],"start":[0,0,1,0,1,0,1],"par":4,"rotatables":7},{"id":21,"chapter":2,"name":"Twin Paths","grid":["..T.....","........","....\\..#","..x..\\T\\","........",".....y./","E./.....","#...#T.."],"emitterDirs":[0],"start":[0,0,1,0,1,1,1],"par":3,"rotatables":7},{"id":22,"chapter":2,"name":"Divide","grid":["........","E.\\.#./#","........","/Ty.y..T","........","\\.../...",".......#","..T....."],"emitterDirs":[0],"start":[0,1,0,1,1,0,1],"par":3,"rotatables":7},{"id":23,"chapter":2,"name":"The Junction","grid":["........",".../.\\#.","..#.....","Tx./.x.T","........","........","........",".T\\#.E.."],"emitterDirs":[3],"start":[1,1,1,0,1,0],"par":3,"rotatables":6},{"id":24,"chapter":2,"name":"Halved Beam","grid":["T....E..","\\...\\.#.","........",".....y.\\","........","T...y../","........","\\..#.T.#"],"emitterDirs":[1],"start":[1,1,0,0,1,1,1],"par":3,"rotatables":7},{"id":25,"chapter":2,"name":"Double Duty","grid":["..#...E.","T\\......","........",".......\\","Ty.x../.","........","T../....",".##....."],"emitterDirs":[1],"start":[0,0,0,1,0,1],"par":4,"rotatables":6},{"id":26,"chapter":2,"name":"Two Rooms","grid":[".E.../.\\","#.....#.",".y.../Tx","...#....","........",".\\..\\...","........","../.T..T"],"emitterDirs":[1],"start":[1,0,1,0,0,0,0,0],"par":4,"rotatables":8},{"id":27,"chapter":2,"name":"Relay","grid":[".../...T","##.....\\","/../....","........","........","........","\\.x..x.E","..T.#T.."],"emitterDirs":[2],"start":[1,1,0,1,0,1,0],"par":4,"rotatables":7},{"id":28,"chapter":2,"name":"Crossing Lines","grid":["....E.T.","T\\...#..","..#.....","../.....",".\\..x...","........","........",".#..\\.xT"],"emitterDirs":[1],"start":[0,0,0,0,0,1],"par":4,"rotatables":6},{"id":29,"chapter":2,"name":"Side Channel","grid":["...TT...","....x..T","...\\...\\",".....\\..","E...x../","........","....#...","..#....#"],"emitterDirs":[0],"start":[1,0,1,0,1,1],"par":4,"rotatables":6},{"id":30,"chapter":2,"name":"Both Ways","grid":[".T..#E..","........","........",".......#","Ty...x..","..#./..\\","/.......","T.../\\./"],"emitterDirs":[1],"start":[0,0,0,0,0,1,0,1],"par":5,"rotatables":8},{"id":31,"chapter":3,"name":"Spectrum","grid":["...g.E..",".......\\","./...P.b","..#..G.#","........",".....\\.\\","#.......",".r.\\.../"],"emitterDirs":[1],"start":[0,0,0,0,0,1],"par":4,"rotatables":6},{"id":32,"chapter":3,"name":"Prism","grid":["r\\#..E.b","........","........",".R\\.....",".\\...P./","....#...","...#....",".....g.."],"emitterDirs":[1],"start":[0,0,0,1],"par":3,"rotatables":4},{"id":33,"chapter":3,"name":"Red Gate","grid":[".#.Eb\\..",".#......","r..P./..","...G/...","........","........","/.G/....","g.#....."],"emitterDirs":[1],"start":[0,0,0,1,1],"par":3,"rotatables":5},{"id":34,"chapter":3,"name":"Green Room","grid":["...../.\\","........","....#...","....#Rr/","g....P.E",".....B.b","../.....","....#\\./"],"emitterDirs":[2],"start":[1,0,0,0,0,1],"par":4,"rotatables":6},{"id":35,"chapter":3,"name":"Blue Hour","grid":["....b...",".....#..","..\\....#","........","E..\\\\.\\.",".#......","r..P../.","...g...."],"emitterDirs":[0],"start":[0,0,0,0,1],"par":4,"rotatables":5},{"id":36,"chapter":3,"name":"Chromatic","grid":[".#.r.#..","........","\\.......","./.P...E","#.......",".\\...\\g\\","........","...b.\\./"],"emitterDirs":[2],"start":[0,1,0,0,0,1,0],"par":4,"rotatables":7},{"id":37,"chapter":3,"name":"Dispersion","grid":["../...\\.","....#...","/./././.","r.......","g...P..E","........","......#.","..#.b/.."],"emitterDirs":[2],"start":[1,1,0,1,1,1,0],"par":4,"rotatables":7},{"id":38,"chapter":3,"name":"Three Ways","grid":[".#/.\\...","........","E.P....g","....\\..b",".....#/r","........","..\\.../#","....\\..."],"emitterDirs":[0],"start":[1,0,0,0,0,0,1],"par":4,"rotatables":7},{"id":39,"chapter":3,"name":"Colour Field","grid":[".#.#....",".../...\\","........","b\\..././",".......#",".\\...P.r","........","\\..g.E.."],"emitterDirs":[3],"start":[0,0,1,1,1,0,1],"par":4,"rotatables":7},{"id":40,"chapter":3,"name":"Filter","grid":["........",".......\\","./.\\.#..","..#.#...",".\\R.\\...","./.P.\\..","........","g/.brE.."],"emitterDirs":[3],"start":[0,1,0,0,0,0,0,0],"par":5,"rotatables":8},{"id":41,"chapter":3,"name":"Wavelength","grid":["#.b./.\\.","........","E.P./...",".......#","./\\R.\\\\g",".......#",".....\\.r","........"],"emitterDirs":[0],"start":[1,0,1,1,0,1,0,0],"par":6,"rotatables":8},{"id":42,"chapter":3,"name":"Tinted","grid":["g..\\....","..#..#..","...G.../","./.P.\\..","........","r......\\","..#.....",".\\bE.\\./"],"emitterDirs":[3],"start":[0,0,1,1,0,0,0,1],"par":6,"rotatables":8},{"id":43,"chapter":3,"name":"Split Light","grid":["...\\E/.\\","..#...#.","b..../..",".......B","./.RP../","......#.","....\\G.\\",".r.....g"],"emitterDirs":[1],"start":[0,1,0,1,0,1,0,0],"par":6,"rotatables":8},{"id":44,"chapter":3,"name":"The Refinery","grid":["/.\\g..r.",".\\B.#...","........","Bb/.....","\\.BPR./.","......#.","......#.","...E...."],"emitterDirs":[3],"start":[1,0,0,1,0,1],"par":5,"rotatables":6},{"id":45,"chapter":3,"name":"Aurora","grid":["..E./..#","#.......",".../..\\.","r.P....b","...\\.G.\\","#.\\G../.","........","g....../"],"emitterDirs":[1],"start":[1,1,0,0,0,0,0,1],"par":6,"rotatables":8},{"id":46,"chapter":4,"name":"One Way","grid":[".r\\.#..E#",".........","/.\\......",".....##..","..\\.R..Pb",".\\..\\....","./....#..","\\.R./....",".......g."],"emitterDirs":[1],"start":[0,1,0,0,1,0,0,1,1],"par":5,"rotatables":9},{"id":47,"chapter":4,"name":"Glasswork","grid":[".b..../.g",".........",".\\.\\.....","......G.#","...B...#.","/..\\.BP.\\","\\....#...",".##/.R../","...r..E.."],"emitterDirs":[3],"start":[1,1,0,1,0,0,0,0,0],"par":4,"rotatables":9},{"id":48,"chapter":4,"name":"The Observatory","grid":["/R...\\.E.",".........","\\.R.\\...#",".........",".#..\\.RPb","..#.#..G\\",".........",".#../../.","\\...gr..."],"emitterDirs":[1],"start":[1,1,0,1,1,0,1,1,0],"par":4,"rotatables":9},{"id":49,"chapter":4,"name":"Locked Gate","grid":["/..rE.b..",".....#...","\\..RP./..",".....#.#.","...#G....","\\.#..\\...","....\\.\\..",".........","g...../.."],"emitterDirs":[1],"start":[1,0,0,0,1,0,0,1],"par":5,"rotatables":8},{"id":50,"chapter":4,"name":"North Window","grid":["......b..","g..\\.#...",".........","...\\...G\\",".........","#//....\\.",".#..#....","..\\...P./","#....\\rE."],"emitterDirs":[3],"start":[0,1,0,0,1,0,0,0,0],"par":5,"rotatables":9},{"id":51,"chapter":4,"name":"Cold Glass","grid":["..g.r/...","/.P./.#..",".........","\\B..\\.##.","E./.....#","b\\.......","........#","...../...",".\\../...."],"emitterDirs":[0],"start":[1,1,1,0,0,1,1,0,1,1],"par":6,"rotatables":10},{"id":52,"chapter":4,"name":"Passage","grid":[".b..\\....","/..\\..#..",".........",".....#.#.","..../....",".\\.P.R.\\.","....#r.R#",".........","g..E.\\./."],"emitterDirs":[3],"start":[0,1,0,1,0,0,0,1],"par":6,"rotatables":8},{"id":53,"chapter":4,"name":"Through the Wall","grid":["......#.r","..../\\...",".........","...../../",".#..#....","..#/.P..E",".........","././b/.#.",".g......."],"emitterDirs":[2],"start":[0,1,1,1,1,1,1,0],"par":5,"rotatables":8},{"id":54,"chapter":4,"name":"Narrow Gate","grid":["r#E......",".....\\..#",".........",".........","...#\\....","\\.P....\\.",".........","..\\.\\..\\b","...#g#..."],"emitterDirs":[1],"start":[0,0,0,0,0,0,0],"par":5,"rotatables":7},{"id":55,"chapter":4,"name":"Long Corridor","grid":["/...\\...r","....G.#..","./.\\.....","\\..\\\\G.\\.","#......G.","b..P..R./","../.G../.",".#..#.#..","..gE....."],"emitterDirs":[3],"start":[1,1,0,0,0,1,0,1,1,1,1],"par":6,"rotatables":11},{"id":56,"chapter":4,"name":"Final Angle","grid":[".#./..R.\\","g.....\\..",".#......R","..../.P./","./#......","....B..#.",".........","..#......","...r\\bE/."],"emitterDirs":[3],"start":[1,0,0,1,1,1,0,0],"par":6,"rotatables":8},{"id":57,"chapter":4,"name":"Star Chart","grid":["..../#.E.",".../.\\...","..#...../","g..P.../.","../....\\.",".#.......","..\\...bB#","...\\B../.",".....r..#"],"emitterDirs":[1],"start":[1,1,0,1,0,1,0,0,1,1],"par":6,"rotatables":10},{"id":58,"chapter":4,"name":"Meridian","grid":["g.\\/R.\\..",".........","#.G\\.\\...","#........","./..#....","/.PR./...",".#.......",".....#...","\\bE/..r.."],"emitterDirs":[3],"start":[0,1,1,1,0,0,1,1,0,0],"par":6,"rotatables":10},{"id":59,"chapter":4,"name":"Zenith","grid":["b...../.\\","\\...\\#..g","..#...\\.\\","....B....","E...P.../","......#.#","......./#",".......\\.","r.../...."],"emitterDirs":[0],"start":[0,0,0,1,0,0,1,1,1,1],"par":6,"rotatables":10},{"id":60,"chapter":4,"name":"Prism Path","grid":["...#.E.b.",".../..\\.#","...grP./.","/../G./..","#.\\......",".....\\..\\","....#....","...\\..../","...#....."],"emitterDirs":[1],"start":[0,0,0,1,1,1,1,0,0,0,1],"par":7,"rotatables":11}]};
+});
+
+</script>
+<script>
+/* Prism Path - rendering, input and shell */
+(function () {
+  'use strict';
+  var E = window.PPEngine;
+  var LEVELS = (window.PP_LEVELS || { levels: [] }).levels;
+
+  var COL = {
+    bg0: '#060A14', bg1: '#0B1226', bg2: '#101B36',
+    ink: '#EAF0FF', ink2: '#9AA8CC', ink3: '#5C6A8E',
+    hair: 'rgba(150,180,255,0.10)',
+    card: 'rgba(12,19,36,0.66)',
+    cardEdge: 'rgba(130,170,255,0.13)',
+    cyan: '#6FE6FF',
+    gold: '#FFCB6B',
+    beam: { white: '#E6F7FF', red: '#FF6E88', green: '#57F2AF', blue: '#74ACFF' },
+    tint: { white: 'rgba(200,235,255,', red: 'rgba(255,110,136,', green: 'rgba(87,242,175,', blue: 'rgba(116,172,255,' }
+  };
+
+  var FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif';
+
+  var canvas = document.getElementById('stage');
+  var ctx = canvas.getContext('2d');
+
+  var S = {
+    W: 0, H: 0, dpr: 1, compact: false,
+    levelIndex: 0, level: null,
+    rots: [], moves: 0, undo: [], hints: 3,
+    angle: [], angleTarget: [],
+    t: 0, last: 0, beamP: 1, beamT0: 0,
+    complete: false, completeT: 0, stars: 0,
+    hintIndex: -1, hintT: 0,
+    buttons: [], flash: 0,
+    best: {}
+  };
+
+  /* ---------- helpers ---------- */
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  function rr(c, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+  function text(c, str, x, y, o) {
+    o = o || {};
+    c.save();
+    c.font = (o.weight || 500) + ' ' + (o.size || 14) + 'px ' + FONT;
+    c.fillStyle = o.color || COL.ink;
+    c.textAlign = o.align || 'left';
+    c.textBaseline = o.baseline || 'alphabetic';
+    if (o.spacing != null && 'letterSpacing' in c) c.letterSpacing = o.spacing + 'px';
+    if (o.alpha != null) c.globalAlpha = o.alpha;
+    c.fillText(str, x, y);
+    c.restore();
+  }
+
+  /* ---------- sound ---------- */
+  var actx = null, muted = false;
+  function audio() {
+    if (!actx) {
+      try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; }
+    }
+    if (actx && actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function blip(freq, dur, type, gain, slide) {
+    if (muted) return;
+    var a = audio(); if (!a) return;
+    var o = a.createOscillator(), g = a.createGain();
+    o.type = type || 'triangle';
+    o.frequency.setValueAtTime(freq, a.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq * slide), a.currentTime + dur);
+    g.gain.setValueAtTime(0.0001, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(gain || 0.06, a.currentTime + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
+    o.connect(g); g.connect(a.destination);
+    o.start(); o.stop(a.currentTime + dur + 0.02);
+  }
+  function sfxTurn() { blip(520, 0.07, 'triangle', 0.05, 1.25); blip(880, 0.05, 'sine', 0.025, 1.1); }
+  function sfxTarget() { blip(660, 0.16, 'sine', 0.05, 1.5); }
+  function sfxWin() {
+    [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) {
+      setTimeout(function () { blip(f, 0.5, 'sine', 0.05, 1.0); }, i * 90);
+    });
+  }
+
+  /* ---------- level state ---------- */
+  function loadLevel(index) {
+    index = clamp(index, 0, LEVELS.length - 1);
+    var def = LEVELS[index];
+    var lv = E.parse(def);
+    S.levelIndex = index;
+    S.level = lv;
+    S.rots = def.start.slice();
+    S.moves = 0; S.undo = []; S.hints = 3;
+    S.angle = S.rots.map(function (r) { return r === 0 ? -Math.PI / 4 : Math.PI / 4; });
+    S.angleTarget = S.angle.slice();
+    S.complete = false; S.completeT = 0; S.stars = 0;
+    S.hintIndex = -1; S.hintT = 0;
+    S.beamP = 0; S.beamT0 = S.t;
+    retrace();
+  }
+  function retrace() {
+    var tr = E.trace(S.level, S.rots);
+    S.trace = tr;
+    S.beamP = 0; S.beamT0 = S.t;
+    if (tr.win && !S.complete) win();
+  }
+  function win() {
+    S.complete = true; S.completeT = 0;
+    S.stars = S.moves <= S.level.par ? 3 : S.moves <= S.level.par + 2 ? 2 : 1;
+    var key = 'pp_' + S.level.id;
+    if (!S.best[key] || S.best[key] < S.stars) S.best[key] = S.stars;
+    try { localStorage.setItem('prismpath.v1', JSON.stringify(S.best)); } catch (e) {}
+    sfxWin();
+  }
+  function tapCell(cx, cy) {
+    if (S.complete) return;
+    var cell = S.level.cells[cy] && S.level.cells[cy][cx];
+    if (!cell || cell.rotIndex == null) return;
+    var i = cell.rotIndex;
+    S.rots[i] = S.rots[i] ^ 1;
+    S.angleTarget[i] += Math.PI / 2;
+    S.undo.push(i);
+    S.moves++;
+    S.hintIndex = -1;
+    sfxTurn();
+    retrace();
+  }
+  function undo() {
+    if (S.complete || !S.undo.length) return;
+    var i = S.undo.pop();
+    S.rots[i] = S.rots[i] ^ 1;
+    S.angleTarget[i] -= Math.PI / 2;
+    S.moves = Math.max(0, S.moves - 1);
+    blip(320, 0.06, 'triangle', 0.04, 0.85);
+    retrace();
+  }
+  function restart() {
+    if (S.complete) return;
+    loadLevel(S.levelIndex);
+    blip(240, 0.09, 'sine', 0.045, 0.9);
+  }
+  function hint() {
+    if (S.complete || S.hints <= 0) return;
+    var m = E.hintMove(S.level, S.rots);
+    if (m < 0) return;
+    S.hints--;
+    S.hintIndex = m;
+    S.hintT = 0;
+    blip(980, 0.12, 'sine', 0.04, 1.2);
+  }
+
+  /* ---------- layout ---------- */
+  function layout() {
+    var W = S.W, H = S.H;
+    var portrait = H / W > 1.06;
+    S.portrait = portrait;
+    S.wide = false;
+    var padX = Math.max(14, Math.min(W * 0.062, 40));
+    var cols = S.level ? S.level.cols : 7, rows = S.level ? S.level.rows : 7;
+    var cell, bx, by;
+    S.compact = !portrait && H < 580;
+    if (portrait) {
+      S.topH = 92; S.titleH = 74; S.botH = 86;
+      var availW = W - padX * 2;
+      var availH = H - S.topH - S.titleH - S.botH;
+      cell = Math.min(availW / cols, availH / rows);
+      bx = (W - cell * cols) / 2;
+      var rowY = H - 62;
+      var groupH = S.titleH + cell * rows;
+      var top = Math.max(S.topH, S.topH + (rowY - 56 - S.topH - groupH) / 2);
+      by = top + S.titleH;
+    } else if (W - H > 200) {
+      S.wide = true;
+      var panelW = Math.min(230, Math.max(168, W * 0.24));
+      cell = Math.min((W - panelW - padX * 2) / cols, (H - 36) / rows);
+      bx = padX;
+      by = (H - cell * rows) / 2;
+      S.panel = { x: W - panelW, w: panelW };
+      S.topH = 0; S.botH = 0;
+    } else {
+      S.wide = false;
+      S.topH = S.compact ? 48 : 60;
+      S.titleH = 0;
+      S.botH = S.compact ? 56 : 70;
+      var availW2 = W - padX * 2;
+      var availH2 = H - S.topH - S.botH - 20;
+      cell = Math.min(availW2 / cols, availH2 / rows);
+      bx = (W - cell * cols) / 2;
+      by = S.topH + (availH2 - cell * rows) / 2;
+    }
+    S.view = {
+      portrait: portrait, wide: !!S.wide, panel: S.panel, padX: padX, topH: S.topH, botH: S.botH,
+      board: { x: bx, y: by, w: cell * cols, h: cell * rows, cell: cell },
+      cx: W / 2
+    };
+    return S.view;
+  }
+
+  function boardPoint(cx, cy) {
+    var b = S.view.board;
+    return { x: b.x + (cx + 0.5) * b.cell, y: b.y + (cy + 0.5) * b.cell };
+  }
+
+  /* ---------- background ---------- */
+  var stars = [];
+  for (var i = 0; i < 90; i++) {
+    stars.push({ x: Math.random(), y: Math.random(), r: Math.random() * 1.2 + 0.35, p: Math.random() * 6.28, s: 0.6 + Math.random() * 1.4 });
+  }
+  function drawBackground(c, W, H, t) {
+    var g = c.createLinearGradient(0, 0, W * 0.35, H);
+    g.addColorStop(0, '#0A1124');
+    g.addColorStop(0.55, COL.bg0);
+    g.addColorStop(1, '#050810');
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, H);
+
+    var b = S.view.board;
+    var rg = c.createRadialGradient(b.x + b.w * 0.5, b.y + b.h * 0.42, 0, b.x + b.w * 0.5, b.y + b.h * 0.42, Math.max(b.w, b.h) * 0.95);
+    rg.addColorStop(0, 'rgba(64,120,220,0.16)');
+    rg.addColorStop(0.5, 'rgba(40,70,150,0.06)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = rg;
+    c.fillRect(0, 0, W, H);
+
+    c.save();
+    for (var i = 0; i < stars.length; i++) {
+      var st = stars[i];
+      var a = 0.18 + 0.22 * (0.5 + 0.5 * Math.sin(t * st.s + st.p));
+      c.fillStyle = 'rgba(190,220,255,' + a.toFixed(3) + ')';
+      c.beginPath();
+      c.arc(st.x * W, st.y * H, st.r, 0, 6.2832);
+      c.fill();
+    }
+    c.restore();
+
+    var vg = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+    c.fillStyle = vg;
+    c.fillRect(0, 0, W, H);
+  }
+
+  /* ---------- board ---------- */
+  function drawBoard(c) {
+    var b = S.view.board;
+    c.save();
+    rr(c, b.x, b.y, b.w, b.h, 18);
+    c.fillStyle = COL.card;
+    c.fill();
+    var grad = c.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+    grad.addColorStop(0, 'rgba(255,255,255,0.035)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = grad;
+    c.fill();
+    c.strokeStyle = COL.cardEdge;
+    c.lineWidth = 1;
+    c.stroke();
+
+    // grid
+    c.strokeStyle = 'rgba(150,180,255,0.055)';
+    c.lineWidth = 1;
+    for (var x = 1; x < S.level.cols; x++) {
+      c.beginPath();
+      c.moveTo(Math.round(b.x + x * b.cell) + 0.5, b.y + 6);
+      c.lineTo(Math.round(b.x + x * b.cell) + 0.5, b.y + b.h - 6);
+      c.stroke();
+    }
+    for (var y = 1; y < S.level.rows; y++) {
+      c.beginPath();
+      c.moveTo(b.x + 6, Math.round(b.y + y * b.cell) + 0.5);
+      c.lineTo(b.x + b.w - 6, Math.round(b.y + y * b.cell) + 0.5);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /* ---------- cells ---------- */
+  function cellRect(cx, cy) {
+    var b = S.view.board;
+    return { x: b.x + cx * b.cell, y: b.y + cy * b.cell, s: b.cell };
+  }
+
+  function drawWall(c, cx, cy) {
+    var r = cellRect(cx, cy), p = r.s * 0.09;
+    c.save();
+    rr(c, r.x + p, r.y + p, r.s - p * 2, r.s - p * 2, r.s * 0.16);
+    c.fillStyle = 'rgba(18,28,50,0.9)';
+    c.fill();
+    var g = c.createLinearGradient(r.x, r.y, r.x, r.y + r.s);
+    g.addColorStop(0, 'rgba(140,175,255,0.10)');
+    g.addColorStop(1, 'rgba(140,175,255,0.01)');
+    c.fillStyle = g;
+    c.fill();
+    c.strokeStyle = 'rgba(140,175,255,0.10)';
+    c.lineWidth = 1;
+    c.stroke();
+    c.restore();
+  }
+
+  function drawOneway(c, cell, cx, cy) {
+    var r = cellRect(cx, cy), p = r.s * 0.12;
+    var pt = boardPoint(cx, cy);
+    var d = E.DIRS[cell.dir];
+    c.save();
+    rr(c, r.x + p, r.y + p, r.s - p * 2, r.s - p * 2, r.s * 0.14);
+    c.fillStyle = 'rgba(110,200,255,0.045)';
+    c.fill();
+    c.strokeStyle = 'rgba(120,200,255,0.16)';
+    c.lineWidth = 1;
+    c.stroke();
+    c.translate(pt.x, pt.y);
+    c.rotate(Math.atan2(d[1], d[0]));
+    c.strokeStyle = 'rgba(150,225,255,0.5)';
+    c.lineWidth = Math.max(1.4, r.s * 0.045);
+    c.lineCap = 'round';
+    for (var k = -1; k <= 1; k++) {
+      var ox = k * r.s * 0.17;
+      c.beginPath();
+      c.moveTo(ox - r.s * 0.07, -r.s * 0.12);
+      c.lineTo(ox + r.s * 0.06, 0);
+      c.lineTo(ox - r.s * 0.07, r.s * 0.12);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawFilter(c, cell, cx, cy) {
+    var pt = boardPoint(cx, cy), s = S.view.board.cell;
+    var col = COL.beam[cell.color];
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    var g = c.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, s * 0.5);
+    g.addColorStop(0, COL.tint[cell.color] + '0.30)');
+    g.addColorStop(1, COL.tint[cell.color] + '0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(pt.x, pt.y, s * 0.5, 0, 6.2832); c.fill();
+    c.restore();
+
+    c.save();
+    c.beginPath();
+    c.arc(pt.x, pt.y, s * 0.26, 0, 6.2832);
+    c.fillStyle = COL.tint[cell.color] + '0.16)';
+    c.fill();
+    c.strokeStyle = col;
+    c.globalAlpha = 0.85;
+    c.lineWidth = Math.max(1.2, s * 0.032);
+    c.stroke();
+    c.restore();
+  }
+
+  function drawPrism(c, cx, cy) {
+    var pt = boardPoint(cx, cy), s = S.view.board.cell;
+    var rad = s * 0.34;
+    c.save();
+    c.translate(pt.x, pt.y);
+    var g = c.createRadialGradient(0, 0, 0, 0, 0, rad * 2.1);
+    g.addColorStop(0, 'rgba(180,225,255,0.22)');
+    g.addColorStop(1, 'rgba(180,225,255,0)');
+    c.globalCompositeOperation = 'lighter';
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, rad * 2.1, 0, 6.2832); c.fill();
+    c.globalCompositeOperation = 'source-over';
+
+    c.beginPath();
+    c.moveTo(0, -rad);
+    c.lineTo(rad * 0.92, rad * 0.72);
+    c.lineTo(-rad * 0.92, rad * 0.72);
+    c.closePath();
+    var pg = c.createLinearGradient(0, -rad, 0, rad);
+    pg.addColorStop(0, 'rgba(226,246,255,0.95)');
+    pg.addColorStop(0.45, 'rgba(150,200,240,0.55)');
+    pg.addColorStop(1, 'rgba(90,140,200,0.35)');
+    c.fillStyle = pg;
+    c.fill();
+    c.strokeStyle = 'rgba(235,252,255,0.9)';
+    c.lineWidth = Math.max(1, s * 0.024);
+    c.stroke();
+    // spectral edges
+    var edges = [['rgba(255,110,136,0.55)', -rad, 0, -rad * 0.92, rad * 0.72],
+      ['rgba(116,172,255,0.5)', -rad * 0.92, rad * 0.72, rad * 0.92, rad * 0.72],
+      ['rgba(87,242,175,0.45)', rad * 0.92, rad * 0.72, 0, -rad]];
+    c.lineWidth = Math.max(1, s * 0.016);
+    for (var q = 0; q < 3; q++) {
+      c.strokeStyle = edges[q][0];
+      c.beginPath();
+      c.moveTo(edges[q][1] * 0.93, edges[q][2] * 0.93);
+      c.lineTo(edges[q][3] * 0.93, edges[q][4] * 0.93);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawEmitter(c, em) {
+    var pt = boardPoint(em.x, em.y), s = S.view.board.cell;
+    var d = E.DIRS[em.dir];
+    var ang = Math.atan2(d[1], d[0]);
+    c.save();
+    c.translate(pt.x, pt.y);
+    c.rotate(ang);
+    var w = s * 0.52, h = s * 0.42;
+    rr(c, -w / 2 - s * 0.02, -h / 2, w, h, s * 0.09);
+    c.fillStyle = 'rgba(26,40,68,0.95)';
+    c.fill();
+    c.strokeStyle = 'rgba(140,180,255,0.22)';
+    c.lineWidth = 1;
+    c.stroke();
+    // lens
+    c.globalCompositeOperation = 'lighter';
+    var lg = c.createRadialGradient(w * 0.36, 0, 0, w * 0.36, 0, s * 0.3);
+    lg.addColorStop(0, 'rgba(230,250,255,0.95)');
+    lg.addColorStop(0.4, 'rgba(140,225,255,0.55)');
+    lg.addColorStop(1, 'rgba(90,180,255,0)');
+    c.fillStyle = lg;
+    c.beginPath(); c.arc(w * 0.34, 0, s * 0.3, 0, 6.2832); c.fill();
+    // light cone
+    var cone = c.createLinearGradient(w * 0.3, 0, w * 0.3 + s * 0.55, 0);
+    cone.addColorStop(0, 'rgba(190,235,255,0.22)');
+    cone.addColorStop(1, 'rgba(190,235,255,0)');
+    c.fillStyle = cone;
+    c.beginPath();
+    c.moveTo(w * 0.3, -h * 0.32);
+    c.lineTo(w * 0.3 + s * 0.55, -h * 0.95);
+    c.lineTo(w * 0.3 + s * 0.55, h * 0.95);
+    c.lineTo(w * 0.3, h * 0.32);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+
+  function drawTargetBase(c, tg, lit) {
+    var pt = boardPoint(tg.x, tg.y), s = S.view.board.cell;
+    var col = COL.beam[tg.color];
+    c.save();
+    c.beginPath();
+    c.arc(pt.x, pt.y, s * 0.30, 0, 6.2832);
+    c.fillStyle = lit ? COL.tint[tg.color] + '0.22)' : 'rgba(255,255,255,0.035)';
+    c.fill();
+    c.strokeStyle = lit ? col : COL.tint[tg.color] + '0.42)';
+    c.lineWidth = Math.max(1.2, s * 0.035);
+    c.stroke();
+    c.beginPath();
+    c.arc(pt.x, pt.y, s * 0.15, 0, 6.2832);
+    c.strokeStyle = lit ? COL.tint[tg.color] + '0.85)' : COL.tint[tg.color] + '0.28)';
+    c.lineWidth = Math.max(1, s * 0.022);
+    c.stroke();
+    c.restore();
+  }
+
+  /* ---------- pieces ---------- */
+  function drawPlate(c, cx, cy, active) {
+    var r = cellRect(cx, cy), p = r.s * 0.10;
+    c.save();
+    rr(c, r.x + p, r.y + p, r.s - p * 2, r.s - p * 2, r.s * 0.20);
+    c.fillStyle = active ? 'rgba(120,200,255,0.055)' : 'rgba(255,255,255,0.022)';
+    c.fill();
+    c.strokeStyle = active ? 'rgba(140,215,255,0.16)' : 'rgba(150,185,255,0.07)';
+    c.lineWidth = 1;
+    c.stroke();
+    c.restore();
+  }
+
+  function drawMirror(c, cell, i) {
+    var pt = boardPoint(cell.x, cell.y), s = S.view.board.cell;
+    var a = S.angle[i];
+    var len = s * 0.56, th = s * 0.175;
+    // soft halo
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    var hg = c.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, s * 0.55);
+    hg.addColorStop(0, 'rgba(140,220,255,0.16)');
+    hg.addColorStop(1, 'rgba(140,220,255,0)');
+    c.fillStyle = hg;
+    c.beginPath(); c.arc(pt.x, pt.y, s * 0.55, 0, 6.2832); c.fill();
+    c.restore();
+
+    c.save();
+    c.translate(pt.x, pt.y);
+    c.rotate(a);
+    // back plate (shadow)
+    rr(c, -len / 2 + 1.5, -th / 2 + 3, len, th, th / 2);
+    c.fillStyle = 'rgba(4,9,20,0.6)';
+    c.fill();
+    // frame
+    rr(c, -len / 2 - th * 0.16, -th / 2 - th * 0.16, len + th * 0.32, th + th * 0.32, (th + th * 0.32) / 2);
+    c.fillStyle = 'rgba(196,224,248,0.30)';
+    c.fill();
+    // glass
+    rr(c, -len / 2, -th / 2, len, th, th / 2);
+    var g = c.createLinearGradient(0, -th / 2, 0, th / 2);
+    g.addColorStop(0, 'rgba(244,253,255,1)');
+    g.addColorStop(0.35, 'rgba(168,222,248,0.98)');
+    g.addColorStop(0.62, 'rgba(74,124,176,0.98)');
+    g.addColorStop(1, 'rgba(30,56,94,0.98)');
+    c.fillStyle = g;
+    c.fill();
+    // specular edge
+    c.strokeStyle = 'rgba(255,255,255,0.55)';
+    c.lineWidth = Math.max(0.8, s * 0.012);
+    rr(c, -len / 2 + 0.6, -th / 2 + 0.6, len - 1.2, th * 0.42, th * 0.2);
+    c.stroke();
+    // pivot
+    c.beginPath(); c.arc(0, 0, Math.max(1.2, s * 0.028), 0, 6.2832);
+    c.fillStyle = 'rgba(12,22,40,0.65)'; c.fill();
+    c.restore();
+  }
+
+  function drawSplitter(c, cell, i) {
+    var pt = boardPoint(cell.x, cell.y), s = S.view.board.cell;
+    var a = S.angle[i];
+    c.save();
+    c.translate(pt.x, pt.y);
+    // diamond housing
+    c.beginPath();
+    var r = s * 0.34;
+    c.moveTo(0, -r); c.lineTo(r, 0); c.lineTo(0, r); c.lineTo(-r, 0); c.closePath();
+    c.fillStyle = 'rgba(120,200,255,0.10)';
+    c.fill();
+    c.strokeStyle = 'rgba(150,220,255,0.42)';
+    c.lineWidth = Math.max(1, s * 0.02);
+    c.stroke();
+    c.rotate(a);
+    var len = s * 0.46, th = s * 0.075;
+    rr(c, -len / 2, -th / 2, len, th, th / 2);
+    var g = c.createLinearGradient(0, -th / 2, 0, th / 2);
+    g.addColorStop(0, 'rgba(235,252,255,0.95)');
+    g.addColorStop(1, 'rgba(110,170,220,0.85)');
+    c.fillStyle = g;
+    c.fill();
+    c.restore();
+  }
+
+  /* ---------- beams ---------- */
+  function pathLen(pts) {
+    var L = 0;
+    for (var i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    return L;
+  }
+  function strokePartial(c, pts, frac) {
+    if (frac <= 0) return 0;
+    var total = pathLen(pts);
+    var want = total * frac, done = 0;
+    c.beginPath();
+    c.moveTo(pts[0].x, pts[0].y);
+    for (var i = 1; i < pts.length; i++) {
+      var seg = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (done + seg <= want) {
+        c.lineTo(pts[i].x, pts[i].y);
+        done += seg;
+      } else {
+        var k = (want - done) / seg;
+        c.lineTo(lerp(pts[i - 1].x, pts[i].x, k), lerp(pts[i - 1].y, pts[i].y, k));
+        done = want;
+        break;
+      }
+    }
+    c.stroke();
+    return done / Math.max(1, total);
+  }
+
+  function toScreen(pts) {
+    var b = S.view.board, out = [];
+    for (var i = 0; i < pts.length; i++) out.push({ x: b.x + pts[i].x * b.cell, y: b.y + pts[i].y * b.cell });
+    return out;
+  }
+
+  function drawBeams(c) {
+    if (!S.trace) return;
+    var s = S.view.board.cell;
+    var frac = S.beamP;
+    if (frac <= 0) return;
+    var screenPaths = [];
+    for (var si = 0; si < S.trace.paths.length; si++) {
+      screenPaths.push({ color: S.trace.paths[si].color, pts: toScreen(S.trace.paths[si].pts) });
+    }
+    c.save();
+    rr(c, S.view.board.x, S.view.board.y, S.view.board.w, S.view.board.h, 18);
+    c.clip();
+    c.globalCompositeOperation = 'lighter';
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    for (var i = 0; i < screenPaths.length; i++) {
+      var p = screenPaths[i];
+      var col = COL.beam[p.color] || COL.beam.white;
+      var tint = COL.tint[p.color] || COL.tint.white;
+      // wide bloom
+      c.strokeStyle = tint + '0.055)';
+      c.lineWidth = s * 0.42;
+      strokePartial(c, p.pts, frac);
+      c.strokeStyle = tint + '0.10)';
+      c.lineWidth = s * 0.20;
+      strokePartial(c, p.pts, frac);
+      // core
+      c.strokeStyle = col;
+      c.lineWidth = Math.max(1.6, s * 0.055);
+      c.globalAlpha = 0.95;
+      strokePartial(c, p.pts, frac);
+      c.globalAlpha = 1;
+    }
+    // travelling pulses
+    for (var j = 0; j < screenPaths.length; j++) {
+      var pa = screenPaths[j];
+      var len = pathLen(pa.pts);
+      var col2 = COL.beam[pa.color] || COL.beam.white;
+      for (var k = 0; k < 2; k++) {
+        var u = ((S.t * 0.30 + k * 0.5 + j * 0.17) % 1) * frac;
+        var pt = pointAt(pa.pts, len * u);
+        if (!pt) continue;
+        c.globalAlpha = 0.55;
+        c.fillStyle = col2;
+        c.beginPath(); c.arc(pt.x, pt.y, Math.max(1.3, s * 0.05), 0, 6.2832); c.fill();
+      }
+    }
+    // endpoint glows
+    for (var e = 0; e < screenPaths.length; e++) {
+      var ep = screenPaths[e].pts[screenPaths[e].pts.length - 1];
+      var ec = COL.tint[screenPaths[e].color] || COL.tint.white;
+      var eg = c.createRadialGradient(ep.x, ep.y, 0, ep.x, ep.y, s * 0.55);
+      eg.addColorStop(0, ec + '0.35)');
+      eg.addColorStop(1, ec + '0)');
+      c.fillStyle = eg;
+      c.beginPath(); c.arc(ep.x, ep.y, s * 0.55, 0, 6.2832); c.fill();
+    }
+    c.restore();
+    // target flares
+    for (var q = 0; q < S.level.targets.length; q++) {
+      if (!S.trace.lit[q]) continue;
+      var tg = S.level.targets[q];
+      var tp = boardPoint(tg.x, tg.y);
+      var pulse = 0.55 + 0.45 * Math.sin(S.t * 2.6 + q);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      var g = c.createRadialGradient(tp.x, tp.y, 0, tp.x, tp.y, s * 0.9);
+      g.addColorStop(0, COL.tint[tg.color] + (0.35 * pulse).toFixed(3) + ')');
+      g.addColorStop(0.4, COL.tint[tg.color] + (0.10 * pulse).toFixed(3) + ')');
+      g.addColorStop(1, COL.tint[tg.color] + '0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(tp.x, tp.y, s * 0.9, 0, 6.2832); c.fill();
+      c.restore();
+    }
+  }
+  function pointAt(pts, dist) {
+    var d = 0;
+    for (var i = 1; i < pts.length; i++) {
+      var seg = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (d + seg >= dist) {
+        var k = (dist - d) / Math.max(0.0001, seg);
+        return { x: lerp(pts[i - 1].x, pts[i].x, k), y: lerp(pts[i - 1].y, pts[i].y, k) };
+      }
+      d += seg;
+    }
+    return pts[pts.length - 1];
+  }
+
+  /* ---------- hud ---------- */
+  function drawIconButton(c, x, y, d, kind, enabled, badge) {
+    var on = enabled !== false;
+    c.save();
+    c.beginPath();
+    c.arc(x, y, d / 2, 0, 6.2832);
+    c.fillStyle = on ? 'rgba(255,255,255,0.055)' : 'rgba(255,255,255,0.02)';
+    c.fill();
+    c.strokeStyle = on ? 'rgba(150,185,255,0.18)' : 'rgba(150,185,255,0.07)';
+    c.lineWidth = 1;
+    c.stroke();
+    c.translate(x, y);
+    var r = d * 0.24;
+    c.strokeStyle = on ? 'rgba(226,238,255,0.92)' : 'rgba(226,238,255,0.25)';
+    c.lineWidth = Math.max(1.5, d * 0.045);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    if (kind === 'undo') {
+      c.beginPath();
+      c.arc(0, 0, r, -0.5, Math.PI * 1.15);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(-r * 1.02, -r * 0.72);
+      c.lineTo(-r * 0.72, r * 0.02);
+      c.lineTo(-r * 0.02, -r * 0.42);
+      c.stroke();
+    } else if (kind === 'restart') {
+      c.beginPath();
+      c.arc(0, 0, r, -Math.PI * 0.35, Math.PI * 1.35);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(r * 0.9, -r * 0.9);
+      c.lineTo(r * 1.12, -r * 0.2);
+      c.lineTo(r * 0.4, -r * 0.35);
+      c.stroke();
+    } else if (kind === 'hint') {
+      c.beginPath();
+      c.arc(0, -r * 0.15, r * 0.72, Math.PI * 0.85, Math.PI * 0.15);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(-r * 0.28, r * 0.5);
+      c.lineTo(r * 0.28, r * 0.5);
+      c.moveTo(-r * 0.18, r * 0.86);
+      c.lineTo(r * 0.18, r * 0.86);
+      c.stroke();
+    }
+    c.restore();
+    if (badge != null) {
+      c.save();
+      c.beginPath();
+      c.arc(x + d * 0.40, y - d * 0.40, d * 0.19, 0, 6.2832);
+      c.fillStyle = on ? 'rgba(111,230,255,0.16)' : 'rgba(255,255,255,0.05)';
+      c.fill();
+      c.strokeStyle = on ? 'rgba(111,230,255,0.5)' : 'rgba(150,170,210,0.18)';
+      c.lineWidth = 1;
+      c.stroke();
+      c.restore();
+      text(c, String(badge), x + d * 0.40, y - d * 0.40 + 0.5, { size: Math.round(d * 0.24), weight: 700, color: on ? COL.cyan : 'rgba(150,170,210,0.45)', align: 'center', baseline: 'middle' });
+    }
+  }
+
+  function drawHUD(c) {
+    var v = S.view, W = S.W, lv = S.level, b = v.board;
+    var padX = v.padX;
+    S.buttons = [];
+    if (v.wide) { drawPanelHUD(c); return; }
+
+    var backD = S.compact ? 30 : 34;
+    var barY = v.portrait ? 54 : v.topH * 0.52;
+    var backCx = padX + backD / 2;
+    S.buttons.push({ id: 'back', x: backCx - backD / 2 - 6, y: barY - backD / 2 - 6, w: backD + 12, h: backD + 12 });
+    c.save();
+    c.beginPath();
+    c.arc(backCx, barY, backD / 2, 0, 6.2832);
+    c.fillStyle = 'rgba(255,255,255,0.05)';
+    c.fill();
+    c.strokeStyle = 'rgba(150,185,255,0.16)';
+    c.lineWidth = 1;
+    c.stroke();
+    c.strokeStyle = 'rgba(226,238,255,0.9)';
+    c.lineWidth = Math.max(1.6, backD * 0.055);
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    var ch = backD * 0.15;
+    c.beginPath();
+    c.moveTo(backCx + ch * 0.7, barY - ch);
+    c.lineTo(backCx - ch * 0.7, barY);
+    c.lineTo(backCx + ch * 0.7, barY + ch);
+    c.stroke();
+    c.restore();
+
+    var chapterName = ['FIRST LIGHT', 'REFRACTION', 'SPECTRUM', 'THE OBSERVATORY'][lv.chapter - 1];
+    var roman = ['I', 'II', 'III', 'IV'][lv.chapter - 1];
+    if (v.portrait) {
+      text(c, 'CHAPTER ' + roman + '  ·  ' + chapterName, v.cx, b.y - 44, {
+        size: 10, weight: 600, color: COL.ink3, spacing: 2.4, align: 'center'
+      });
+      text(c, lv.name, v.cx, b.y - 14, {
+        size: 26, weight: 600, color: COL.ink, align: 'center', spacing: 0.1
+      });
+    } else {
+      var textX = backCx + backD / 2 + (S.compact ? 12 : 16);
+      text(c, 'CHAPTER ' + roman + '  ·  ' + chapterName, textX, barY - (S.compact ? 5 : 7), {
+        size: S.compact ? 9 : 10, weight: 600, color: COL.ink3, spacing: 1.8
+      });
+      text(c, lv.name, textX, barY + (S.compact ? 12 : 15), {
+        size: S.compact ? 15 : 18, weight: 600, color: COL.ink, spacing: 0.1
+      });
+    }
+
+    var best = S.best['pp_' + lv.id] || 0;
+    var starD = S.compact ? 13 : 16;
+    var sx = W - padX - starD * 1.4;
+    for (var i = 2; i >= 0; i--) {
+      drawStar(c, sx - i * (starD * 1.4), barY, starD * 0.5, i < best ? COL.gold : 'rgba(160,180,220,0.20)', i < best);
+    }
+
+    var rowY = v.portrait ? S.H - 62 : S.H - v.botH * 0.55;
+    var d = S.compact ? 38 : 44;
+    var gap = S.compact ? 8 : 11;
+    var bx = W - padX - d / 2;
+    drawIconButton(c, bx, rowY, d, 'hint', S.hints > 0 && !S.complete, S.hints);
+    S.buttons.push({ id: 'hint', x: bx - d / 2 - 5, y: rowY - d / 2 - 5, w: d + 10, h: d + 10 });
+    bx -= d + gap;
+    drawIconButton(c, bx, rowY, d, 'restart', !S.complete, null);
+    S.buttons.push({ id: 'restart', x: bx - d / 2 - 5, y: rowY - d / 2 - 5, w: d + 10, h: d + 10 });
+    bx -= d + gap;
+    drawIconButton(c, bx, rowY, d, 'undo', S.undo.length > 0 && !S.complete, null);
+    S.buttons.push({ id: 'undo', x: bx - d / 2 - 5, y: rowY - d / 2 - 5, w: d + 10, h: d + 10 });
+
+    var mx = padX;
+    text(c, 'MOVES', mx, rowY - (S.compact ? 7 : 9), { size: S.compact ? 9 : 10, weight: 600, color: COL.ink3, spacing: 1.8 });
+    text(c, String(S.moves), mx, rowY + (S.compact ? 13 : 16), { size: S.compact ? 19 : 23, weight: 700, color: COL.ink });
+    text(c, 'PAR ' + lv.par, mx + (S.compact ? 34 : 42), rowY + (S.compact ? 13 : 16), { size: S.compact ? 10 : 11, weight: 600, color: COL.ink3, spacing: 0.6 });
+
+    if (v.portrait) {
+      var count = 15;
+      var dotGap = Math.min(16, (W - padX * 2) / count);
+      var startX = v.cx - (count - 1) * dotGap / 2;
+      var railY = S.H - 26;
+      for (var di = 0; di < count; di++) {
+        var id = (lv.chapter - 1) * 15 + di + 1;
+        var earned = S.best['pp_' + id] || 0;
+        var isNow = id === lv.id;
+        c.beginPath();
+        c.arc(startX + di * dotGap, railY, isNow ? 3.2 : 2.2, 0, 6.2832);
+        c.fillStyle = isNow ? COL.cyan : earned ? COL.gold : 'rgba(150,180,230,0.20)';
+        c.fill();
+      }
+    }
+    if (v.portrait && lv.id <= 2) {
+      text(c, 'TAP A MIRROR TO TURN THE BEAM', v.cx, S.H - 44, {
+        size: 9, weight: 600, color: 'rgba(120,138,175,0.75)', spacing: 1.8, align: 'center'
+      });
+    }
+  }
+
+  function drawPanelHUD(c) {
+    var v = S.view, W = S.W, lv = S.level;
+    var px = v.panel.x + 8;
+    var chapterName = ['FIRST LIGHT', 'REFRACTION', 'SPECTRUM', 'THE OBSERVATORY'][lv.chapter - 1];
+    var roman = ['I', 'II', 'III', 'IV'][lv.chapter - 1];
+    var top = v.board.y + 6;
+    var backD = 32;
+    // back
+    c.save();
+    c.beginPath(); c.arc(px + backD / 2, top + backD / 2, backD / 2, 0, 6.2832);
+    c.fillStyle = 'rgba(255,255,255,0.05)'; c.fill();
+    c.strokeStyle = 'rgba(150,185,255,0.16)'; c.lineWidth = 1; c.stroke();
+    c.strokeStyle = 'rgba(226,238,255,0.9)'; c.lineWidth = 2; c.lineCap = 'round'; c.lineJoin = 'round';
+    var ch = backD * 0.15;
+    c.beginPath();
+    c.moveTo(px + backD / 2 + ch * 0.7, top + backD / 2 - ch);
+    c.lineTo(px + backD / 2 - ch * 0.7, top + backD / 2);
+    c.lineTo(px + backD / 2 + ch * 0.7, top + backD / 2 + ch);
+    c.stroke();
+    c.restore();
+    S.buttons.push({ id: 'back', x: px, y: top, w: backD, h: backD });
+
+    text(c, 'CHAPTER ' + roman, px, top + backD + 26, { size: 9, weight: 600, color: COL.ink3, spacing: 2 });
+    text(c, chapterName, px, top + backD + 42, { size: 9, weight: 600, color: COL.ink3, spacing: 2 });
+    text(c, lv.name, px, top + backD + 76, { size: 21, weight: 600, color: COL.ink });
+
+    var best = S.best['pp_' + lv.id] || 0;
+    for (var i = 0; i < 3; i++) {
+      drawStar(c, px + 9 + i * 24, top + backD + 102, 8, i < best ? COL.gold : 'rgba(160,180,220,0.20)', i < best);
+    }
+
+    var rowY = top + backD + 158;
+    text(c, 'MOVES', px, rowY - 22, { size: 9, weight: 600, color: COL.ink3, spacing: 1.8 });
+    text(c, String(S.moves), px, rowY + 2, { size: 22, weight: 700, color: COL.ink });
+    text(c, 'PAR ' + lv.par, px + 40, rowY + 2, { size: 10, weight: 600, color: COL.ink3, spacing: 0.6 });
+
+    var d = 40, gap = 9;
+    var bx = px + d / 2, by = S.H - 44;
+    drawIconButton(c, bx, by, d, 'undo', S.undo.length > 0 && !S.complete, null);
+    S.buttons.push({ id: 'undo', x: bx - d / 2 - 4, y: by - d / 2 - 4, w: d + 8, h: d + 8 });
+    bx += d + gap;
+    drawIconButton(c, bx, by, d, 'restart', !S.complete, null);
+    S.buttons.push({ id: 'restart', x: bx - d / 2 - 4, y: by - d / 2 - 4, w: d + 8, h: d + 8 });
+    bx += d + gap;
+    drawIconButton(c, bx, by, d, 'hint', S.hints > 0 && !S.complete, S.hints);
+    S.buttons.push({ id: 'hint', x: bx - d / 2 - 4, y: by - d / 2 - 4, w: d + 8, h: d + 8 });
+  }
+
+  function drawStar(c, x, y, r, color, filled) {
+    c.save();
+    c.beginPath();
+    for (var i = 0; i < 10; i++) {
+      var ang = -Math.PI / 2 + i * Math.PI / 5;
+      var rad = i % 2 === 0 ? r : r * 0.44;
+      var px = x + Math.cos(ang) * rad, py = y + Math.sin(ang) * rad;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+    if (filled) {
+      c.fillStyle = color;
+      c.fill();
+    } else {
+      c.strokeStyle = color;
+      c.lineWidth = Math.max(1, r * 0.14);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  /* ---------- overlay ---------- */
+  function drawConstellation(c, cx, cy, e) {
+    var id = S.level.id;
+    var pts = [];
+    var n = 5;
+    for (var i = 0; i < n; i++) {
+      var ang = -Math.PI / 2 + i * (Math.PI * 2 / n) + (id % 7) * 0.11;
+      var rad = 20 + ((id * (i + 3)) % 13);
+      pts.push({ x: cx + Math.cos(ang) * rad * 1.9, y: cy + Math.sin(ang) * rad * 0.62 });
+    }
+    c.save();
+    c.globalAlpha = e;
+    c.strokeStyle = 'rgba(140,200,255,0.28)';
+    c.lineWidth = 1;
+    c.beginPath();
+    for (var j = 0; j < pts.length; j++) {
+      if (j === 0) c.moveTo(pts[j].x, pts[j].y); else c.lineTo(pts[j].x, pts[j].y);
+    }
+    c.stroke();
+    for (var k = 0; k < pts.length; k++) {
+      var tw = 0.5 + 0.5 * Math.sin(S.t * 2 + k * 1.7);
+      c.globalCompositeOperation = 'lighter';
+      var g = c.createRadialGradient(pts[k].x, pts[k].y, 0, pts[k].x, pts[k].y, 9);
+      g.addColorStop(0, 'rgba(210,240,255,' + (0.55 + 0.35 * tw).toFixed(2) + ')');
+      g.addColorStop(1, 'rgba(140,200,255,0)');
+      c.fillStyle = g;
+      c.beginPath(); c.arc(pts[k].x, pts[k].y, 9, 0, 6.2832); c.fill();
+    }
+    c.restore();
+  }
+
+  function drawOverlay(c) {
+    if (!S.complete) return;
+    var p = clamp((S.t - S.completeT - 0.3) / 0.45, 0, 1);
+    if (p <= 0) return;
+    var e = easeOut(p);
+    c.save();
+    c.globalAlpha = 0.93 * e;
+    var sg = c.createLinearGradient(0, 0, 0, S.H);
+    sg.addColorStop(0, '#050912');
+    sg.addColorStop(0.5, '#04070F');
+    sg.addColorStop(1, '#050912');
+    c.fillStyle = sg;
+    c.fillRect(0, 0, S.W, S.H);
+    c.restore();
+
+    var cx = S.W / 2;
+    var cy = S.H * 0.5;
+    var lv = S.level;
+
+    c.save();
+    c.globalAlpha = e;
+    drawConstellation(c, cx, cy - (S.compact ? 96 : 128), e);
+    text(c, 'LEVEL COMPLETE', cx, cy - (S.compact ? 54 : 74), {
+      size: S.compact ? 10 : 11, weight: 600, color: COL.ink3, spacing: 3, align: 'center'
+    });
+    text(c, lv.name, cx, cy - (S.compact ? 26 : 34), {
+      size: S.compact ? 20 : 26, weight: 600, color: COL.ink, align: 'center', spacing: 0.2
+    });
+    // stars
+    var r = S.compact ? 15 : 19;
+    var gapx = r * 2.9;
+    for (var i = 0; i < 3; i++) {
+      var sp = clamp((S.t - S.completeT - 0.38 - i * 0.11) / 0.26, 0, 1);
+      var sc = sp <= 0 ? 0.001 : 0.7 + 0.3 * easeOut(sp) + 0.12 * Math.sin(sp * Math.PI);
+      var filled = i < S.stars;
+      c.save();
+      c.translate(cx + (i - 1) * gapx, cy + (S.compact ? 12 : 18));
+      c.scale(sc, sc);
+      drawStar(c, 0, 0, r, filled ? COL.gold : 'rgba(160,180,220,0.22)', filled);
+      c.restore();
+    }
+    text(c, S.moves + (S.moves === 1 ? ' move' : ' moves') + ' · par ' + lv.par, cx, cy + (S.compact ? 44 : 58), {
+      size: S.compact ? 11 : 12, weight: 500, color: COL.ink2, align: 'center'
+    });
+    // next button
+    var bw = Math.min(S.W * 0.6, 220), bh = S.compact ? 42 : 48;
+    var bx = cx - bw / 2, by = cy + (S.compact ? 66 : 88);
+    rr(c, bx, by, bw, bh, bh / 2);
+    var g = c.createLinearGradient(bx, by, bx + bw, by + bh);
+    g.addColorStop(0, 'rgba(120,225,255,0.95)');
+    g.addColorStop(1, 'rgba(120,160,255,0.95)');
+    c.fillStyle = g;
+    c.fill();
+    text(c, 'NEXT LEVEL', cx, by + bh / 2 + 1, { size: S.compact ? 12 : 13, weight: 700, color: '#06121F', align: 'center', baseline: 'middle', spacing: 1.4 });
+    S.buttons.push({ id: 'next', x: bx, y: by, w: bw, h: bh });
+    c.restore();
+  }
+
+  /* ---------- frame ---------- */
+  function resize() {
+    S.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    S.W = canvas.clientWidth || window.innerWidth;
+    S.H = canvas.clientHeight || window.innerHeight;
+    canvas.width = Math.round(S.W * S.dpr);
+    canvas.height = Math.round(S.H * S.dpr);
+    ctx.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+  }
+
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - S.last) / 1000 || 0.016);
+    S.last = ts;
+    S.t += dt;
+
+    // beam growth
+    if (S.beamP < 1) S.beamP = clamp(S.beamP + dt * 4.2, 0, 1);
+    // rotation easing
+    for (var i = 0; i < S.angle.length; i++) {
+      var d = S.angleTarget[i] - S.angle[i];
+      if (Math.abs(d) > 0.0005) S.angle[i] += d * Math.min(1, dt * 16);
+      else S.angle[i] = S.angleTarget[i];
+    }
+    if (S.complete) S.completeT = S.completeT === 0 ? S.t : S.completeT;
+
+    var c = ctx;
+    c.clearRect(0, 0, S.W, S.H);
+    layout();
+    drawBackground(c, S.W, S.H, S.t);
+    drawBoard(c);
+
+    var lv = S.level;
+    S.buttons = S.buttons.filter(function (b) { return b.id === 'back'; });
+
+    // static cells
+    for (var y = 0; y < lv.rows; y++) {
+      for (var x = 0; x < lv.cols; x++) {
+        var cell = lv.cells[y][x];
+        if (cell.type === 'wall') drawWall(c, x, y);
+        else if (cell.type === 'oneway') drawOneway(c, cell, x, y);
+        else if (cell.type === 'filter') drawFilter(c, cell, x, y);
+        else if (cell.type === 'prism') drawPrism(c, x, y);
+        else if (cell.type === 'target') drawTargetBase(c, { x: x, y: y, color: cell.color }, S.trace && S.trace.lit[cell.idx]);
+      }
+    }
+    drawBeams(c);
+    // pieces above beams
+    for (var yy = 0; yy < lv.rows; yy++) {
+      for (var xx = 0; xx < lv.cols; xx++) {
+        var cl = lv.cells[yy][xx];
+        if (cl.type === 'mirror' || cl.type === 'splitter') {
+          var hi = S.hintIndex === cl.rotIndex;
+          drawPlate(c, xx, yy, hi);
+          if (cl.type === 'mirror') drawMirror(c, { x: xx, y: yy }, cl.rotIndex);
+          else drawSplitter(c, { x: xx, y: yy }, cl.rotIndex);
+        } else if (cl.type === 'emitter') {
+          drawEmitter(c, cl);
+        }
+      }
+    }
+    // hint pulse
+    if (S.hintIndex >= 0) {
+      var rt = lv.rotatables[S.hintIndex];
+      var hp = boardPoint(rt.x, rt.y);
+      var a = 0.35 + 0.35 * Math.sin(S.t * 6);
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = 'rgba(255,220,140,' + a.toFixed(2) + ')';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(hp.x, hp.y, S.view.board.cell * 0.44, 0, 6.2832);
+      c.stroke();
+      c.restore();
+    }
+    if (!S.complete) drawHUD(c);
+    drawOverlay(c);
+
+    requestAnimationFrame(frame);
+  }
+
+  /* ---------- input ---------- */
+  function pos(ev) {
+    var r = canvas.getBoundingClientRect();
+    var p = ev.touches ? ev.touches[0] : ev;
+    return { x: p.clientX - r.left, y: p.clientY - r.top };
+  }
+  function onDown(ev) {
+    ev.preventDefault();
+    audio();
+    var p = pos(ev);
+    for (var i = S.buttons.length - 1; i >= 0; i--) {
+      var b = S.buttons[i];
+      if (p.x >= b.x - 4 && p.x <= b.x + b.w + 4 && p.y >= b.y - 4 && p.y <= b.y + b.h + 4) {
+        if (b.id === 'undo') undo();
+        else if (b.id === 'restart') restart();
+        else if (b.id === 'hint') hint();
+        else if (b.id === 'next') loadLevel(S.levelIndex + 1);
+        else if (b.id === 'back') { /* map comes later */ }
+        return;
+      }
+    }
+    var bd = S.view.board;
+    if (p.x < bd.x || p.y < bd.y || p.x > bd.x + bd.w || p.y > bd.y + bd.h) return;
+    var cx = Math.floor((p.x - bd.x) / bd.cell);
+    var cy = Math.floor((p.y - bd.y) / bd.cell);
+    tapCell(cx, cy);
+  }
+  canvas.addEventListener('pointerdown', onDown, { passive: false });
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  window.addEventListener('resize', function () { resize(); });
+
+  /* ---------- boot ---------- */
+  try {
+    var saved = JSON.parse(localStorage.getItem('prismpath.v1') || '{}');
+    S.best = saved || {};
+  } catch (e) {}
+  resize();
+  var q = new URLSearchParams(location.search);
+  var start = parseInt(q.get('level') || '1', 10) - 1;
+  loadLevel(isNaN(start) ? 0 : start);
+  if (q.get('win') === '1') {
+    S.rots = S.level.rotatables.map(function (p) { return p.solved; });
+    S.angle = S.rots.map(function (r) { return r === 0 ? -Math.PI / 4 : Math.PI / 4; });
+    S.angleTarget = S.angle.slice();
+    S.moves = S.level.par;
+    S.trace = E.trace(S.level, S.rots);
+    S.beamP = 1;
+    S.complete = true; S.completeT = S.t; S.stars = 3;
+  }
+  window.__pp = { S: S, loadLevel: loadLevel, E: E };
+  requestAnimationFrame(function (ts) { S.last = ts; frame(ts); });
+})();
+
+</script>
+</body>
+</html>
